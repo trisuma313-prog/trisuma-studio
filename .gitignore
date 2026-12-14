@@ -1,0 +1,6 @@
+﻿node_modules/
+.next/
+.env
+.env.local
+renders/
+frontend/public/videos/*.mp4

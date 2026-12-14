@@ -1,0 +1,2 @@
+Diubah dari heygen-com/hyperframes (commit 23bea59), Apache 2.0.
+Perubahan: SKILL.md (tanpa laporan pemakaian; render tanpa menunggu persetujuan); tambah scripts/cek-lingkungan.sh

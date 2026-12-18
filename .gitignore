@@ -4,3 +4,5 @@
 .env.local
 renders/
 frontend/public/videos/*.mp4
+
+.skills/code-to-video-cpp/library/

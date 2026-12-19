@@ -35,6 +35,9 @@ interface TextLayer {
   size: number;
   position: 'top' | 'center' | 'bottom';
   animation: 'none' | 'fade' | 'slideUp' | 'pop' | 'typewriter' | 'marquee' | 'bounce' | 'glow';
+  fontStyle?: 'sans' | 'serif' | 'mono' | 'display' | 'hand';
+  bgPill?: 'none' | 'dark' | 'amber' | 'red' | 'emerald' | 'blue';
+  marqueeSpeed?: number;
 }
 
 interface SubtitleItem {
@@ -523,17 +526,53 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
         else if (layer.animation === 'slideUp') { alpha = t; offsetY = (1 - t) * 40; }
         else if (layer.animation === 'pop') { textScale = 0.6 + 0.4 * Math.min(1, t * 1.2); alpha = t; }
         else if (layer.animation === 'typewriter') displayText = layer.text.slice(0, Math.max(1, Math.floor(layer.text.length * t)));
-        else if (layer.animation === 'marquee') offsetX = canvasW * 0.7 - ((localTime * 190) % (canvasW * 1.4));
+        else if (layer.animation === 'marquee') offsetX = canvasW * 0.75 - ((localTime * (layer.marqueeSpeed || 190)) % (canvasW * 1.5));
         else if (layer.animation === 'bounce') offsetY = -Math.abs(Math.sin(localTime * 6)) * 26;
         else if (layer.animation === 'glow') { ctx.shadowColor = layer.color; ctx.shadowBlur = 12 + Math.sin(localTime * 8) * 10; }
 
         const baseY = layer.position === 'top' ? canvasH * 0.16 : layer.position === 'center' ? canvasH * 0.5 : canvasH * 0.78;
+        const fontFamily =
+          layer.fontStyle === 'serif' ? 'Georgia, serif' :
+          layer.fontStyle === 'mono' ? '"Courier New", monospace' :
+          layer.fontStyle === 'display' ? 'Impact, "Arial Black", sans-serif' :
+          layer.fontStyle === 'hand' ? 'italic Georgia, serif' :
+          'sans-serif';
+        const fontWeight = layer.fontStyle === 'hand' ? '700' : '900';
+        const fontSizePx = Math.round(layer.size * scaleMult);
+
         ctx.globalAlpha = alpha;
         ctx.translate(canvasW / 2 + offsetX, baseY + offsetY);
         ctx.scale(textScale, textScale);
-        ctx.font = `900 ${Math.round(layer.size * scaleMult)}px sans-serif`;
+        ctx.font = `${fontWeight} ${fontSizePx}px ${fontFamily}`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.lineWidth = Math.max(4, layer.size * scaleMult * 0.14);
+
+        if (layer.bgPill && layer.bgPill !== 'none') {
+          const metrics = ctx.measureText(displayText);
+          const padX = Math.round(fontSizePx * 0.65);
+          const padY = Math.round(fontSizePx * 0.35);
+          const boxW = metrics.width + padX * 2;
+          const boxH = fontSizePx + padY * 2;
+          const pillColors: Record<string, string> = {
+            dark: 'rgba(15, 23, 42, 0.82)',
+            amber: 'rgba(217, 119, 6, 0.90)',
+            red: 'rgba(220, 38, 38, 0.90)',
+            emerald: 'rgba(5, 150, 105, 0.90)',
+            blue: 'rgba(37, 99, 235, 0.90)',
+          };
+          ctx.save();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = pillColors[layer.bgPill] || pillColors.dark;
+          ctx.beginPath();
+          if (typeof ctx.roundRect === 'function') {
+            ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, Math.round(boxH * 0.35));
+          } else {
+            ctx.rect(-boxW / 2, -boxH / 2, boxW, boxH);
+          }
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.lineWidth = Math.max(4, fontSizePx * 0.14);
         ctx.strokeStyle = 'rgba(0,0,0,0.75)';
         ctx.strokeText(displayText, 0, 0);
         ctx.fillStyle = layer.color;
@@ -677,10 +716,10 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
       <div className={`rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${cardCls}`}>
         <div>
           <h2 className={`text-lg font-extrabold flex items-center gap-2 ${isLight ? 'text-blue-700' : 'text-cyan-400'}`}>
-            <Film className="w-5 h-5" /> EDITOR PRO OFFLINE — STUDIO KREASI ALL-IN-ONE
+            <Film className="w-5 h-5" /> EDITOR PRO OFFLINE Ã¢â‚¬â€ STUDIO KREASI ALL-IN-ONE
           </h2>
           <p className={`text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-            16 Filter • 10 Transisi • 10 VFX • Voice Over Mic • Auto-Caption ID • Blur BG • Ekspor HD 1080p/MP4.
+            16 Filter Ã¢â‚¬Â¢ 10 Transisi Ã¢â‚¬Â¢ 10 VFX Ã¢â‚¬Â¢ Voice Over Mic Ã¢â‚¬Â¢ Auto-Caption ID Ã¢â‚¬Â¢ Blur BG Ã¢â‚¬Â¢ Ekspor HD 1080p/MP4.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -739,10 +778,10 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
                     <div>
                       <label className="block opacity-70 mb-1">Kecepatan (Speed)</label>
                       <select value={selectedClip.speed} onChange={(e) => updateClip(selectedClip.id, { speed: Number(e.target.value) })} className={`w-full px-2 py-1 rounded ${inputCls}`}>
-                        <option value={0.5}>0.5× (Slow-Mo)</option>
-                        <option value={1}>1× (Normal)</option>
-                        <option value={1.5}>1.5× (Cepat)</option>
-                        <option value={2}>2× (Sangat Cepat)</option>
+                        <option value={0.5}>0.5Ãƒâ€” (Slow-Mo)</option>
+                        <option value={1}>1Ãƒâ€” (Normal)</option>
+                        <option value={1.5}>1.5Ãƒâ€” (Cepat)</option>
+                        <option value={2}>2Ãƒâ€” (Sangat Cepat)</option>
                       </select>
                     </div>
                   </>
@@ -854,12 +893,32 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
               ))}
             </div>
             {textLayers.map((t) => (
-              <div key={t.id} className={`p-1.5 rounded-lg flex items-center gap-1.5 text-[11px] ${subBoxCls}`}>
-                <input value={t.text} onChange={(e) => setTextLayers((prev) => prev.map((x) => x.id === t.id ? { ...x, text: e.target.value } : x))} className={`flex-1 px-1.5 py-0.5 rounded ${inputCls}`} />
-                <select value={t.animation} onChange={(e) => setTextLayers((prev) => prev.map((x) => x.id === t.id ? { ...x, animation: e.target.value as any } : x))} className={`px-1 py-0.5 rounded ${inputCls}`}>
-                  <option value="marquee">Berjalan</option><option value="slideUp">Slide Up</option><option value="bounce">Memantul</option><option value="glow">Glow</option><option value="pop">Pop</option><option value="typewriter">Typewriter</option>
-                </select>
-                <button type="button" onClick={() => setTextLayers((prev) => prev.filter((x) => x.id !== t.id))} className="text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
+              <div key={t.id} className={`p-2 rounded-lg space-y-1.5 text-[11px] ${subBoxCls}`}>
+                <div className="flex items-center gap-1.5">
+                  <input value={t.text} onChange={(e) => setTextLayers((prev) => prev.map((x) => x.id === t.id ? { ...x, text: e.target.value } : x))} className={`flex-1 px-1.5 py-0.5 rounded ${inputCls}`} />
+                  <button type="button" onClick={() => setTextLayers((prev) => prev.filter((x) => x.id !== t.id))} className="text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                  <select value={t.animation} onChange={(e) => setTextLayers((prev) => prev.map((x) => x.id === t.id ? { ...x, animation: e.target.value as any } : x))} className={`px-1 py-0.5 rounded ${inputCls}`} title="Animasi Teks">
+                    <option value="marquee">Berjalan</option><option value="slideUp">Slide Up</option><option value="bounce">Memantul</option><option value="glow">Glow</option><option value="pop">Pop</option><option value="typewriter">Typewriter</option><option value="none">Diam</option>
+                  </select>
+                  <select value={t.position} onChange={(e) => setTextLayers((prev) => prev.map((x) => x.id === t.id ? { ...x, position: e.target.value as any } : x))} className={`px-1 py-0.5 rounded ${inputCls}`} title="Posisi">
+                    <option value="top">Atas</option><option value="center">Tengah</option><option value="bottom">Bawah</option>
+                  </select>
+                  <select value={t.fontStyle || 'sans'} onChange={(e) => setTextLayers((prev) => prev.map((x) => x.id === t.id ? { ...x, fontStyle: e.target.value as any } : x))} className={`px-1 py-0.5 rounded ${inputCls}`} title="Gaya Font">
+                    <option value="sans">Sans</option><option value="display">Promo Tebal</option><option value="serif">Serif</option><option value="mono">Mono</option><option value="hand">Estetik</option>
+                  </select>
+                  <select value={t.bgPill || 'none'} onChange={(e) => setTextLayers((prev) => prev.map((x) => x.id === t.id ? { ...x, bgPill: e.target.value as any } : x))} className={`px-1 py-0.5 rounded ${inputCls}`} title="Kotak Latar">
+                    <option value="none">Tanpa Latar</option><option value="dark">Latar Gelap</option><option value="amber">Kuning</option><option value="red">Merah</option><option value="emerald">Hijau</option><option value="blue">Biru</option>
+                  </select>
+                </div>
+                {t.animation === 'marquee' && (
+                  <div className="flex items-center gap-2 text-[10px]">
+                    <span className="opacity-75">Kecepatan:</span>
+                    <input type="range" min={100} max={320} step={20} value={t.marqueeSpeed || 190} onChange={(e) => setTextLayers((prev) => prev.map((x) => x.id === t.id ? { ...x, marqueeSpeed: Number(e.target.value) } : x))} className="flex-1" />
+                    <span className="font-mono">{t.marqueeSpeed || 190}</span>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -870,7 +929,7 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
           <div className={`rounded-2xl p-4 flex flex-col items-center justify-center min-h-[420px] ${cardCls}`}>
             <canvas ref={canvasRef} width={canvasW} height={canvasH} className="max-h-[460px] w-auto rounded-xl bg-black border border-slate-300 dark:border-slate-800 shadow-lg" />
             <div className={`text-[11px] mt-2.5 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              Total Durasi: <strong className={isLight ? 'text-blue-700' : 'text-cyan-400'}>{totalDuration} detik</strong> • Resolusi: {canvasW}×{canvasH} ({quality})
+              Total Durasi: <strong className={isLight ? 'text-blue-700' : 'text-cyan-400'}>{totalDuration} detik</strong> Ã¢â‚¬Â¢ Resolusi: {canvasW}Ãƒâ€”{canvasH} ({quality})
             </div>
           </div>
 
@@ -899,7 +958,7 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
               <div key={c.id} onClick={() => setSelectedClipId(c.id)} className={`relative shrink-0 w-32 rounded-xl overflow-hidden border-2 cursor-pointer transition ${selectedClip?.id === c.id ? 'border-blue-500' : isLight ? 'border-slate-300' : 'border-slate-800'}`}>
                 {c.type === 'video' ? <video src={c.url} className="w-full h-20 object-cover bg-black" muted /> : <img src={c.url} alt={c.name} className="w-full h-20 object-cover" />}
                 <div className={`px-1.5 py-1 flex items-center justify-between text-[10px] ${isLight ? 'bg-slate-100 text-slate-800' : 'bg-slate-950/90 text-slate-200'}`}>
-                  <span>{c.type === 'video' ? '🎬' : '🖼'} {c.duration}s</span>
+                  <span>{c.type === 'video' ? 'Ã°Å¸Å½Â¬' : 'Ã°Å¸â€“Â¼'} {c.duration}s</span>
                   <div className="flex items-center gap-1">
                     <button type="button" onClick={(e) => { e.stopPropagation(); moveClip(idx, -1); }}><ArrowLeft className="w-3 h-3" /></button>
                     <button type="button" onClick={(e) => { e.stopPropagation(); moveClip(idx, 1); }}><ArrowRight className="w-3 h-3" /></button>

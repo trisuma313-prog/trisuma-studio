@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 const CATEGORIES: SkillCategory[] = [
-  '',
+  'Restorasi',
   'Fotografi',
   'Cahaya',
   'Film & Era',
@@ -33,22 +33,22 @@ const CATEGORIES: SkillCategory[] = [
 
 const SIGNATURE_PRESETS = [
   {
-    label: '🍜 Foto Produk UMKM / Kuliner',
+    label: 'ðŸœ Foto Produk UMKM / Kuliner',
     ratio: '1:1',
     prompt: '/umkm /productphoto /macrophoto /depthoffield sajian kuliner khas Nusantara hangat di atas meja kayu estetis dengan pencahayaan studio komersial',
   },
   {
-    label: '🕰️  Foto Keluarga Jadul',
+    label: 'ðŸ•°ï¸  Foto Keluarga Jadul',
     ratio: '3:4',
     prompt: '/warnai /photorealistic /portrait perbaiki foto keluarga lama agar tajam HD, hilangkan goresan dan lipatan tanpa mengubah wajah asli',
   },
   {
-    label: '📘 Sampul E-Book & Konten Digital',
+    label: 'ðŸ“˜ Sampul E-Book & Konten Digital',
     ratio: '3:4',
     prompt: '/posterdesign /cinematicphoto /volumetriclight /luxury ilustrasi sampul buku inspiratif modern dengan komposisi bersih dan pencahayaan dramatis',
   },
   {
-    label: '🌅 Potret Senja Sinematik',
+    label: 'ðŸŒ… Potret Senja Sinematik',
     ratio: '9:16',
     prompt: '/portrait /goldenhour /bokeh /kodak potret hangat penuh emosi dengan cahaya matahari terbenam keemasan',
   },
@@ -284,7 +284,7 @@ export default function TrisumaStudioSuite() {
       );
       if (!hasGeneratedImg && referencePreview) {
         try {
-          setStatusLog('Kuota API penuh / offline — menjalankan Mesin Edit Foto Offline...');
+          setStatusLog('Kuota API penuh / offline â€” menjalankan Mesin Edit Foto Offline...');
           const off = await applyOfflinePhotoSkills(referencePreview, prompt);
           const offAsset = {
             asset_type: 'image',
@@ -294,7 +294,7 @@ export default function TrisumaStudioSuite() {
           };
           setFinalAssets([offAsset]);
           setVideoSourceImageUrl(off.dataUrl);
-          setVisualNote(`⚡ Diedit Offline: ${off.appliedEffects.join(' • ')}`);
+          setVisualNote(`âš¡ Diedit Offline: ${off.appliedEffects.join(' â€¢ ')}`);
           setStatusLog(`Selesai (Offline)! Efek diterapkan: ${off.appliedEffects.join(', ')}. Geser slider Before/After!`);
         } catch (offErr: any) {
           setStatusLog(`Selesai! (Mode offline gagal: ${offErr?.message || 'Cek foto referensi'})`);
@@ -413,7 +413,7 @@ export default function TrisumaStudioSuite() {
               TRISUMA STUDIO PRO V4.7
             </h1>
             <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              206 Visual Skills • Tema Gelap/Terang • Before/After Slider • HyperFrames
+              206 Visual Skills â€¢ Tema Gelap/Terang â€¢ Before/After Slider â€¢ HyperFrames
             </p>
           </div>
         </div>
@@ -519,7 +519,7 @@ export default function TrisumaStudioSuite() {
             {/* 1. UPLOAD FOTO */}
             <div>
               <label className={`text-xs font-semibold uppercase tracking-wider block mb-2 ${isLight ? 'text-blue-700' : 'text-cyan-400'}`}>
-                1. Unggah Foto Asli (Opsional — Kosongkan untuk Buat Baru)
+                1. Unggah Foto Asli (Opsional â€” Kosongkan untuk Buat Baru)
               </label>
               <label className={`border-2 border-dashed rounded-xl p-3.5 flex flex-col items-center justify-center cursor-pointer transition min-h-[115px] ${
                 isLight
@@ -668,7 +668,7 @@ export default function TrisumaStudioSuite() {
                           : 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300 hover:bg-rose-500/20 hover:border-rose-400'
                       }`}
                     >
-                      {s.code} ×
+                      {s.code} Ã—
                     </span>
                   ))}
                 </div>
@@ -679,7 +679,7 @@ export default function TrisumaStudioSuite() {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className={`text-xs font-semibold uppercase tracking-wider ${isLight ? 'text-blue-700' : 'text-cyan-400'}`}>
-                  2. ✨ SENTUHAN AJAIB UNTUK FOTO INI
+                  2. âœ¨ SENTUHAN AJAIB UNTUK FOTO INI
                 </label>
                 <select
                   value={aspectRatio}
@@ -757,7 +757,7 @@ export default function TrisumaStudioSuite() {
                           </div>
                           <div className="absolute top-0 bottom-0 w-0.5 bg-cyan-400 shadow-[0_0_10px_#22d3ee]" style={{ left: `${sliderPos}%` }}>
                             <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 px-2 py-1 rounded-full bg-cyan-400 text-slate-950 text-[10px] font-extrabold shadow">
-                              ↔
+                              â†”
                             </div>
                           </div>
                           <input
@@ -784,7 +784,7 @@ export default function TrisumaStudioSuite() {
                             }}
                             className="text-xs px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold flex items-center gap-1"
                           >
-                            <Film className="w-3.5 h-3.5" /> Lanjut ke Studio Video →
+                            <Film className="w-3.5 h-3.5" /> Lanjut ke Studio Video â†’
                           </button>
                           <a
                             href={asset.storage_url}
@@ -943,7 +943,7 @@ export default function TrisumaStudioSuite() {
             <div className={`flex flex-wrap items-center justify-between gap-2 border-b pb-4 ${isLight ? 'border-slate-200' : 'border-slate-800'}`}>
               <div>
                 <h2 className={`text-base font-extrabold uppercase tracking-wider ${isLight ? 'text-purple-700' : 'text-purple-300'}`}>
-                  Studio Video HyperFrames (1080×1920 30FPS MP4)
+                  Studio Video HyperFrames (1080Ã—1920 30FPS MP4)
                 </h2>
                 <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   Jadikan hasil Studio Foto menjadi video sinematik atau bungkus video gerakan nyata dari Hailuo/Kling.

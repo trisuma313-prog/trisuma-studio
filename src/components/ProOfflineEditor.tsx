@@ -745,10 +745,10 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
       <div className={`rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${cardCls}`}>
         <div>
           <h2 className={`text-lg font-extrabold flex items-center gap-2 ${isLight ? 'text-blue-700' : 'text-cyan-400'}`}>
-            <Film className="w-5 h-5" /> EDITOR PRO OFFLINE Ã¢â‚¬â€ STUDIO KREASI ALL-IN-ONE
+            <Film className="w-5 h-5" /> EDITOR PRO OFFLINE — STUDIO KREASI ALL-IN-ONE
           </h2>
           <p className={`text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-            16 Filter Ã¢â‚¬Â¢ 10 Transisi Ã¢â‚¬Â¢ 10 VFX Ã¢â‚¬Â¢ Voice Over Mic Ã¢â‚¬Â¢ Auto-Caption ID Ã¢â‚¬Â¢ Blur BG Ã¢â‚¬Â¢ Ekspor HD 1080p/MP4.
+            Filter Sinematik • Transisi Halus • Efek VFX • Voice Over Mic • Auto-Caption ID • Blur BG • Ekspor HD 1080p/MP4.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -40,10 +40,10 @@ export default function VideoAdGenerator() {
   const voiceOverScript =
     `${safeName}! Asli ini ${safeHighlight}${safePrice}. Langsung klik keranjang kuning di bawah sebelum promonya habis!`;
 
-  const captionShopee =
+  const captionmarketplace =
     `Rekomendasi wajib nih: ${safeName}! ${safeHighlight}${safePrice} ✨\n` +
     `Cek detail & klaim vouchernya langsung di keranjang kuning 👇\n\n` +
-    `#ShopeeVideo #RekomendasiShopee #RacunShopee #PromoShopee`;
+    `#marketplaceVideo #Rekomendasimarketplace #Racunmarketplace #Promomarketplace`;
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -66,7 +66,7 @@ export default function VideoAdGenerator() {
             🎬 TRISUMA Studio • Generator Video 10 Detik
           </span>
           <h2 className="mt-2 text-lg font-bold text-white">
-            Generator Prompt Video Iklan &amp; Shopee Video (2 Mode)
+            Generator Prompt Video Iklan &amp; Video Produk (2 Mode)
           </h2>
           <p className="text-xs text-slate-300">
             Pilih mode sesuai foto produkmu — 0 biaya API, langsung siap salin ke ChatGPT / Google Flow.
@@ -91,7 +91,7 @@ export default function VideoAdGenerator() {
           onClick={() =>
             copyText(
               "bundle",
-              `NASKAH VOICE-OVER:\n${voiceOverScript}\n\nCAPTION & TAGAR SHOPEE:\n${captionShopee}`
+              `NASKAH VOICE-OVER:\n${voiceOverScript}\n\nCAPTION & TAGAR marketplace:\n${captionmarketplace}`
             )
           }
           className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25 active:scale-95"
@@ -234,18 +234,18 @@ export default function VideoAdGenerator() {
           <div className="rounded-2xl border border-slate-700/80 bg-slate-950/70 p-3.5">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-fuchsia-300">
-                🏷️ Caption &amp; Tagar Shopee Video
+                🏷️ Caption &amp; Tagar Video Produk
               </span>
               <button
                 type="button"
-                onClick={() => copyText("caption", captionShopee)}
+                onClick={() => copyText("caption", captionmarketplace)}
                 className="rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/15 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-200 hover:bg-fuchsia-500/25 active:scale-95"
               >
                 {copiedKey === "caption" ? "✅ Tersalin" : "📋 Salin"}
               </button>
             </div>
             <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
-              {captionShopee}
+              {captionmarketplace}
             </p>
           </div>
         </div>
@@ -262,8 +262,8 @@ export default function VideoAdGenerator() {
             Prompt video di atas sudah menyertakan naskah VO bahasa Indonesia. Jika model video mendukung <em>native audio</em>, suaranya langsung keluar menyatu dengan video.
           </div>
           <div>
-            <span className="font-semibold text-sky-300">Opsi 3 — Sulih Suara di Shopee Video:</span>{" "}
-            Upload video .mp4 ke Shopee Video → pilih menu <strong>Voiceover / Sulih Suara</strong> → baca Naskah VO di atas → tempel Caption &amp; Tagar → langsung Posting.
+            <span className="font-semibold text-sky-300">Opsi 3 — Sulih Suara di Video Produk:</span>{" "}
+            Upload video .mp4 ke Video Produk → pilih menu <strong>Voiceover / Sulih Suara</strong> → baca Naskah VO di atas → tempel Caption &amp; Tagar → langsung Posting.
           </div>
         </div>
       </div>

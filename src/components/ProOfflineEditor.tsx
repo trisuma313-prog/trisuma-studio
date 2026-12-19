@@ -109,13 +109,15 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
   const [clips, setClips] = useState<ClipItem[]>([]);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
 
-  const [activeMoods, setActiveMoods] = useState<string[]>(['vignette']);
+  const [activeMoods, setActiveMoods] = useState<string[]>([]);
   const [activeFx, setActiveFx] = useState<string>('none');
 
   const [introEnabled, setIntroEnabled] = useState(true);
   const [introTitle, setIntroTitle] = useState('TRISUMA STUDIO PRO');
   const [introSub, setIntroSub] = useState('Karya Kreatif Digital');
   const [introDuration] = useState(2);
+  const [introAnim, setIntroAnim] = useState<'fadeUp' | 'zoom' | 'slideLeft' | 'typewriter' | 'glow'>('fadeUp');
+  const [outroAnim, setOutroAnim] = useState<'fadeUp' | 'zoom' | 'slideLeft' | 'typewriter' | 'glow'>('zoom');
 
   const [outroEnabled, setOutroEnabled] = useState(true);
   const [outroTitle, setOutroTitle] = useState('TERIMA KASIH');
@@ -176,6 +178,8 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
         if (d.introSub) setIntroSub(d.introSub);
         if (d.outroTitle) setOutroTitle(d.outroTitle);
         if (d.outroSub) setOutroSub(d.outroSub);
+        if (d.introAnim) setIntroAnim(d.introAnim);
+        if (d.outroAnim) setOutroAnim(d.outroAnim);
         if (Array.isArray(d.activeMoods)) setActiveMoods(d.activeMoods);
         if (typeof d.activeFx === 'string') setActiveFx(d.activeFx);
         if (Array.isArray(d.textLayers)) setTextLayers(d.textLayers);
@@ -188,11 +192,11 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
   useEffect(() => {
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify({
-        introTitle, introSub, outroTitle, outroSub,
+        introTitle, introSub, outroTitle, outroSub, introAnim, outroAnim,
         activeMoods, activeFx, textLayers, subtitles,
       }));
     } catch {}
-  }, [introTitle, introSub, outroTitle, outroSub, activeMoods, activeFx, textLayers, subtitles]);
+  }, [introTitle, introSub, outroTitle, outroSub, introAnim, outroAnim, activeMoods, activeFx, textLayers, subtitles]);
 
   const getFilterCss = (id: FilterId) => FILTERS.find((f) => f.id === id)?.css || 'none';
 
@@ -321,18 +325,43 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvasW, canvasH);
 
+    const anim = isOutro ? outroAnim : introAnim;
     const p = Math.min(1, localT / Math.max(0.4, dur * 0.45));
+    let alpha = p;
+    let tx = canvasW / 2;
+    let ty = canvasH / 2 - 20;
+    let scale = 1;
+    let shownTitle = title;
+
+    if (anim === 'fadeUp') {
+      ty += (1 - p) * 36;
+    } else if (anim === 'zoom') {
+      scale = 0.72 + 0.28 * p;
+    } else if (anim === 'slideLeft') {
+      tx += (1 - p) * canvasW * 0.35;
+    } else if (anim === 'typewriter') {
+      alpha = 1;
+      const chars = Math.max(1, Math.floor(title.length * p));
+      shownTitle = title.slice(0, chars);
+    } else if (anim === 'glow') {
+      ctx.save();
+      ctx.shadowColor = isOutro ? '#34d399' : '#38bdf8';
+      ctx.shadowBlur = 18 + Math.sin(localT * 8) * 10;
+    }
+
     ctx.save();
-    ctx.globalAlpha = p;
-    ctx.translate(canvasW / 2, canvasH / 2 - 20 + (1 - p) * 30);
+    ctx.globalAlpha = alpha;
+    ctx.translate(tx, ty);
+    ctx.scale(scale, scale);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.font = `900 ${Math.round(canvasW * 0.075)}px sans-serif`;
-    ctx.fillText(title, 0, 0);
-    ctx.fillStyle = '#67e8f9';
+    ctx.fillText(shownTitle, 0, 0);
+    ctx.fillStyle = isOutro ? '#6ee7b7' : '#67e8f9';
     ctx.font = `600 ${Math.round(canvasW * 0.036)}px sans-serif`;
     ctx.fillText(sub, 0, Math.round(canvasW * 0.08));
     ctx.restore();
+    if (anim === 'glow') ctx.restore();
   };
 
   const applyMoodLayers = (ctx: CanvasRenderingContext2D, timeSec: number) => {
@@ -871,6 +900,20 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
             <div className={`p-2 rounded-xl grid grid-cols-2 gap-1.5 text-[11px] ${subBoxCls}`}>
               <input value={introTitle} onChange={(e) => setIntroTitle(e.target.value)} placeholder="Judul Intro" className={`px-2 py-1 rounded ${inputCls}`} />
               <input value={outroTitle} onChange={(e) => setOutroTitle(e.target.value)} placeholder="Judul Outro" className={`px-2 py-1 rounded ${inputCls}`} />
+              <select value={introAnim} onChange={(e) => setIntroAnim(e.target.value as any)} className={`px-2 py-1 rounded ${inputCls}`} title="Animasi Intro">
+                <option value="fadeUp">Intro: Fade Naik</option>
+                <option value="zoom">Intro: Zoom Sinematik</option>
+                <option value="slideLeft">Intro: Slide Kiri</option>
+                <option value="typewriter">Intro: Ketik Otomatis</option>
+                <option value="glow">Intro: Glow Bersinar</option>
+              </select>
+              <select value={outroAnim} onChange={(e) => setOutroAnim(e.target.value as any)} className={`px-2 py-1 rounded ${inputCls}`} title="Animasi Outro">
+                <option value="fadeUp">Outro: Fade Naik</option>
+                <option value="zoom">Outro: Zoom Sinematik</option>
+                <option value="slideLeft">Outro: Slide Kiri</option>
+                <option value="typewriter">Outro: Ketik Otomatis</option>
+                <option value="glow">Outro: Glow Bersinar</option>
+              </select>
             </div>
             <div className="flex items-center justify-between text-[11px] pt-1">
               <span className="font-bold flex items-center gap-1"><Subtitles className="w-3.5 h-3.5" /> Subtitle ({subtitles.length})</span>
@@ -929,7 +972,7 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
           <div className={`rounded-2xl p-4 flex flex-col items-center justify-center min-h-[420px] ${cardCls}`}>
             <canvas ref={canvasRef} width={canvasW} height={canvasH} className="max-h-[460px] w-auto rounded-xl bg-black border border-slate-300 dark:border-slate-800 shadow-lg" />
             <div className={`text-[11px] mt-2.5 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              Total Durasi: <strong className={isLight ? 'text-blue-700' : 'text-cyan-400'}>{totalDuration} detik</strong> Ã¢â‚¬Â¢ Resolusi: {canvasW}Ãƒâ€”{canvasH} ({quality})
+              Total Durasi: <strong className={isLight ? 'text-blue-700' : 'text-cyan-400'}>{totalDuration} detik</strong> Ã¢â‚¬Â¢ Resolusi: {canvasW}×{canvasH} ({quality})
             </div>
           </div>
 

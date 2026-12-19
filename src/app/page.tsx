@@ -33,22 +33,22 @@ const CATEGORIES: SkillCategory[] = [
 
 const SIGNATURE_PRESETS = [
   {
-    label: 'ðŸœ Foto Produk UMKM / Kuliner',
+    label: '🍜 Foto Produk UMKM / Kuliner',
     ratio: '1:1',
     prompt: '/umkm /productphoto /macrophoto /depthoffield sajian kuliner khas Nusantara hangat di atas meja kayu estetis dengan pencahayaan studio komersial',
   },
   {
-    label: 'ðŸ•°ï¸  Foto Keluarga Jadul',
+    label: '📷 Foto Keluarga Jadul',
     ratio: '3:4',
     prompt: '/warnai /photorealistic /portrait perbaiki foto keluarga lama agar tajam HD, hilangkan goresan dan lipatan tanpa mengubah wajah asli',
   },
   {
-    label: 'ðŸ“˜ Sampul E-Book & Konten Digital',
+    label: '📖 Sampul E-Book & Konten Digital',
     ratio: '3:4',
     prompt: '/posterdesign /cinematicphoto /volumetriclight /luxury ilustrasi sampul buku inspiratif modern dengan komposisi bersih dan pencahayaan dramatis',
   },
   {
-    label: 'ðŸŒ… Potret Senja Sinematik',
+    label: '🌅 Potret Senja Sinematik',
     ratio: '9:16',
     prompt: '/portrait /goldenhour /bokeh /kodak potret hangat penuh emosi dengan cahaya matahari terbenam keemasan',
   },
@@ -102,6 +102,7 @@ export default function TrisumaStudioSuite() {
     setSelectedHistoryIds((prev) => prev.filter((id) => !ids.includes(id)));
     // Coba hapus juga dari Supabase jika policy DELETE aktif
     try {
+      setHistoryList((prev) => prev.filter((item) => !ids.includes(String(item.id))));
       await supabase.from('projects').delete().in('id', ids);
     } catch {}
   };
@@ -132,8 +133,17 @@ export default function TrisumaStudioSuite() {
         .from('projects')
         .select('id, title, prompt, reference_media_url, status, created_at')
         .order('created_at', { ascending: false })
-        .limit(6);
-      if (data) setHistoryList(data);
+        .limit(30);
+      if (data) {
+        let hidden: string[] = [];
+        if (typeof window !== 'undefined') {
+          try {
+            hidden = JSON.parse(localStorage.getItem('trisuma_hidden_history_ids') || '[]');
+          } catch {}
+        }
+        const filtered = data.filter((item: any) => !hidden.includes(String(item.id))).slice(0, 6);
+        setHistoryList(filtered);
+      }
     } catch {
       // Abaikan jika tabel belum terisi
     } finally {
@@ -413,7 +423,7 @@ export default function TrisumaStudioSuite() {
               TRISUMA STUDIO PRO V4.7
             </h1>
             <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              206 Visual Skills â€¢ Tema Gelap/Terang â€¢ Before/After Slider â€¢ HyperFrames
+              AI Creative Studio • Tema Gelap/Terang • Before/After Slider • HyperFrames
             </p>
           </div>
         </div>
@@ -519,7 +529,7 @@ export default function TrisumaStudioSuite() {
             {/* 1. UPLOAD FOTO */}
             <div>
               <label className={`text-xs font-semibold uppercase tracking-wider block mb-2 ${isLight ? 'text-blue-700' : 'text-cyan-400'}`}>
-                1. Unggah Foto Asli (Opsional â€” Kosongkan untuk Buat Baru)
+                1. Unggah Foto Asli (Opsional — Kosongkan untuk Buat Baru)
               </label>
               <label className={`border-2 border-dashed rounded-xl p-3.5 flex flex-col items-center justify-center cursor-pointer transition min-h-[115px] ${
                 isLight
@@ -679,7 +689,7 @@ export default function TrisumaStudioSuite() {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className={`text-xs font-semibold uppercase tracking-wider ${isLight ? 'text-blue-700' : 'text-cyan-400'}`}>
-                  2. âœ¨ SENTUHAN AJAIB UNTUK FOTO INI
+                  2. ✨ SENTUHAN AJAIB UNTUK FOTO INI
                 </label>
                 <select
                   value={aspectRatio}
@@ -886,7 +896,7 @@ export default function TrisumaStudioSuite() {
                 </div>
               </div>
 
-              {historyList.length === 0 ? (
+              {historyList.filter((h) => !hiddenHistoryIds.includes(String(h.id))).length === 0 ? (
                 <p className="text-xs text-slate-500">Belum ada riwayat sesi tersimpan.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

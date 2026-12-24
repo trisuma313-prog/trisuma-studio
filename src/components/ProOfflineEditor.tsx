@@ -118,6 +118,12 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
   const [introDuration] = useState(2);
   const [introAnim, setIntroAnim] = useState<'fadeUp' | 'zoom' | 'slideLeft' | 'typewriter' | 'glow'>('fadeUp');
   const [outroAnim, setOutroAnim] = useState<'fadeUp' | 'zoom' | 'slideLeft' | 'typewriter' | 'glow'>('zoom');
+  const [gradeBright, setGradeBright] = useState(100);
+  const [gradeContrast, setGradeContrast] = useState(100);
+  const [gradeSat, setGradeSat] = useState(100);
+  const [gradeWarmth, setGradeWarmth] = useState(0);
+  const [showColorGrade, setShowColorGrade] = useState(false);
+  const [activeDockTab, setActiveDockTab] = useState<'clips' | 'vfx' | 'audio' | 'text'>('clips');
 
   const [outroEnabled, setOutroEnabled] = useState(true);
   const [outroTitle, setOutroTitle] = useState('TERIMA KASIH');
@@ -180,6 +186,10 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
         if (d.outroSub) setOutroSub(d.outroSub);
         if (d.introAnim) setIntroAnim(d.introAnim);
         if (d.outroAnim) setOutroAnim(d.outroAnim);
+        if (typeof d.gradeBright === 'number') setGradeBright(d.gradeBright);
+        if (typeof d.gradeContrast === 'number') setGradeContrast(d.gradeContrast);
+        if (typeof d.gradeSat === 'number') setGradeSat(d.gradeSat);
+        if (typeof d.gradeWarmth === 'number') setGradeWarmth(d.gradeWarmth);
         if (Array.isArray(d.activeMoods)) setActiveMoods(d.activeMoods);
         if (typeof d.activeFx === 'string') setActiveFx(d.activeFx);
         if (Array.isArray(d.textLayers)) setTextLayers(d.textLayers);
@@ -192,11 +202,11 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
   useEffect(() => {
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify({
-        introTitle, introSub, outroTitle, outroSub, introAnim, outroAnim,
+        introTitle, introSub, outroTitle, outroSub, introAnim, outroAnim, gradeBright, gradeContrast, gradeSat, gradeWarmth,
         activeMoods, activeFx, textLayers, subtitles,
       }));
     } catch {}
-  }, [introTitle, introSub, outroTitle, outroSub, introAnim, outroAnim, activeMoods, activeFx, textLayers, subtitles]);
+  }, [introTitle, introSub, outroTitle, outroSub, introAnim, outroAnim, gradeBright, gradeContrast, gradeSat, gradeWarmth, activeMoods, activeFx, textLayers, subtitles]);
 
   const getFilterCss = (id: FilterId) => FILTERS.find((f) => f.id === id)?.css || 'none';
 
@@ -750,7 +760,8 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
           <p className={`text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
             Filter Sinematik • Transisi Halus • Efek VFX • Voice Over Mic • Auto-Caption ID • Blur BG • Ekspor HD 1080p/MP4.
           </p>
-        </div>
+                    </div>
+            
         <div className="flex flex-wrap items-center gap-2">
           <select value={aspect} onChange={(e) => setAspect(e.target.value as any)} className={`px-2.5 py-1.5 rounded-lg text-xs ${inputCls}`}>
             <option value="9:16">9:16 (Reels/TikTok)</option>
@@ -772,9 +783,57 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-5 space-y-4">
+      <div className="flex flex-col-reverse gap-4 max-w-5xl mx-auto w-full">
+        <div className="w-full space-y-3">
+          {/* Studio Dock Tab Bar Minimalis */}
+          <div className={`flex items-center justify-center gap-1.5 p-1.5 rounded-2xl border shadow-sm ${isLight ? 'bg-white border-slate-200' : 'bg-slate-900/90 border-slate-800'}`}>
+            <button
+              type="button"
+              onClick={() => setActiveDockTab('clips')}
+              className={`flex-1 max-w-[180px] py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                activeDockTab === 'clips'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : isLight ? 'text-slate-600 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" /> Klip ({clips.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDockTab('vfx')}
+              className={`flex-1 max-w-[180px] py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                activeDockTab === 'vfx'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : isLight ? 'text-slate-600 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <Wand2 className="w-3.5 h-3.5" /> Efek &amp; Warna
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDockTab('audio')}
+              className={`flex-1 max-w-[180px] py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                activeDockTab === 'audio'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : isLight ? 'text-slate-600 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <Music className="w-3.5 h-3.5" /> Audio &amp; VO
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDockTab('text')}
+              className={`flex-1 max-w-[180px] py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                activeDockTab === 'text'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : isLight ? 'text-slate-600 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <Subtitles className="w-3.5 h-3.5" /> Teks &amp; Intro
+            </button>
+          </div>
           {/* 1. Klip Video / Foto */}
+          {activeDockTab === 'clips' && (
           <div className={`rounded-2xl p-4 space-y-3 ${cardCls}`}>
             <div className="flex items-center justify-between">
               <span className={`text-xs font-bold uppercase flex items-center gap-1.5 ${isLight ? 'text-blue-700' : 'text-cyan-400'}`}>
@@ -831,7 +890,9 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
             )}
           </div>
 
+          )}
           {/* 2. Efek Visual & Suasana (Dropdown) */}
+          {activeDockTab === 'vfx' && (
           <div className={`rounded-2xl p-4 space-y-2.5 ${cardCls}`}>
             <span className={`text-xs font-bold uppercase flex items-center gap-1.5 ${isLight ? 'text-indigo-700' : 'text-indigo-300'}`}>
               <Wand2 className="w-4 h-4" /> 2. Efek Visual & Suasana (Studio VFX)
@@ -849,7 +910,9 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
             </div>
           </div>
 
+          )}
           {/* 3. Mixer Audio (Musik + Voice Over Mic) */}
+          {activeDockTab === 'audio' && (
           <div className={`rounded-2xl p-4 space-y-2.5 ${cardCls}`}>
             <span className={`text-xs font-bold uppercase flex items-center gap-1.5 ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
               <Music className="w-4 h-4" /> 3. Mixer Audio (Musik & Voice Over)
@@ -887,7 +950,9 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
             </div>
           </div>
 
+          )}
           {/* 4. Intro/Outro, Auto-Caption & Teks */}
+          {activeDockTab === 'text' && (
           <div className={`rounded-2xl p-4 space-y-2.5 ${cardCls}`}>
             <div className="flex items-center justify-between">
               <span className={`text-xs font-bold uppercase flex items-center gap-1.5 ${isLight ? 'text-amber-700' : 'text-amber-400'}`}>
@@ -965,14 +1030,15 @@ export default function ProOfflineEditor({ isLight = false }: { isLight?: boolea
               </div>
             ))}
           </div>
+                  )}
         </div>
 
         {/* MONITOR PREVIEW */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="w-full space-y-3">
           <div className={`rounded-2xl p-4 flex flex-col items-center justify-center min-h-[420px] ${cardCls}`}>
             <canvas ref={canvasRef} width={canvasW} height={canvasH} className="max-h-[460px] w-auto rounded-xl bg-black border border-slate-300 dark:border-slate-800 shadow-lg" />
             <div className={`text-[11px] mt-2.5 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              Total Durasi: <strong className={isLight ? 'text-blue-700' : 'text-cyan-400'}>{totalDuration} detik</strong> Ã¢â‚¬Â¢ Resolusi: {canvasW}×{canvasH} ({quality})
+              Total Durasi: {totalDuration} detik • Resolusi: {canvasW}×{canvasH} ({quality})
             </div>
           </div>
 

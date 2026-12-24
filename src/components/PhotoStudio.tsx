@@ -1,7 +1,17 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Upload, RotateCcw, Play, Loader2, Download, Share2, Check, SlidersHorizontal } from 'lucide-react';
+import {
+  Upload,
+  RotateCcw,
+  Play,
+  Loader2,
+  Download,
+  Share2,
+  Check,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import MagicProcessingOverlay from './MagicProcessingOverlay';
 import SkillPicker from './SkillPicker';
 import { STUDIO_PRESETS, PRESET_GROUPS, type StudioPreset } from '@/lib/studio-presets';
@@ -22,6 +32,25 @@ const DEFAULT_ADJ: OfflineAdjustments = {
   saturate: 100,
   warmth: 0,
 };
+
+const OFFLINE_QUICK_PRESETS: { id: string; label: string; adj: OfflineAdjustments }[] = [
+  { id: 'asli', label: 'Asli', adj: DEFAULT_ADJ },
+  {
+    id: 'cerah',
+    label: 'Cerah Segar',
+    adj: { brightness: 112, contrast: 108, saturate: 118, warmth: 4 },
+  },
+  {
+    id: 'sinematik',
+    label: 'Sinematik Hangat',
+    adj: { brightness: 102, contrast: 118, saturate: 108, warmth: 24 },
+  },
+  {
+    id: 'bw',
+    label: 'Hitam Putih',
+    adj: { brightness: 104, contrast: 124, saturate: 0, warmth: 0 },
+  },
+];
 
 function buildCssFilter(baseFilter: string, adj: OfflineAdjustments): string {
   const isDefault =
@@ -178,19 +207,29 @@ export default function PhotoStudio({
   onReset,
 }: PhotoStudioProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [tab, setTab] = useState<Tab>('cepat');
   const [previewFilter, setPreviewFilter] = useState('none');
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
-  // Mode Gaya Sinematik Offline (Slider Cepat Tanpa Batas Kuota)
+  // Mode Gaya Sinematik Offline + 4 Preset Cepat
   const [showSliders, setShowSliders] = useState(false);
   const [adj, setAdj] = useState<OfflineAdjustments>(DEFAULT_ADJ);
+  const [activeOfflineId, setActiveOfflineId] = useState('asli');
 
-  // Fitur Ekspor & Bagikan 1-Klik
+  // Fitur Ekspor, Bagikan & Toast Elegan
   const [addWatermark, setAddWatermark] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [sharedOk, setSharedOk] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2600);
+  };
 
   const combinedFilter = buildCssFilter(previewFilter, adj);
   const exportTargetUrl = resultUrl || previewUrl;
@@ -201,8 +240,10 @@ export default function PhotoStudio({
       setActivePresetId(null);
       setPreviewFilter('none');
       setAdj(DEFAULT_ADJ);
+      setActiveOfflineId('asli');
       onPromptChange('');
       onFile(file);
+      showToast('Foto baru siap diedit!');
     }
   };
 
@@ -213,11 +254,19 @@ export default function PhotoStudio({
     if (p.ratio) onAspectRatioChange(p.ratio);
   };
 
+  const applyOfflinePreset = (id: string, label: string, nextAdj: OfflineAdjustments) => {
+    setActiveOfflineId(id);
+    setAdj(nextAdj);
+    showToast(`Gaya offline "${label}" diterapkan`);
+  };
+
   const handleReset = () => {
     setActivePresetId(null);
     setPreviewFilter('none');
     setAdj(DEFAULT_ADJ);
+    setActiveOfflineId('asli');
     onReset();
+    showToast('Kanvas & pengaturan direset');
   };
 
   const handleDownload = async () => {
@@ -233,12 +282,14 @@ export default function PhotoStudio({
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      showToast('Foto HD berhasil diunduh!');
     } catch {
       const a = document.createElement('a');
       a.href = exportTargetUrl;
       a.download = `trisuma-studio-${Date.now()}.png`;
       a.target = '_blank';
       a.click();
+      showToast('Foto dibuka di tab baru untuk disimpan');
     } finally {
       setExporting(false);
     }
@@ -259,6 +310,7 @@ export default function PhotoStudio({
       } else {
         await navigator.clipboard.writeText(window.location.href);
         setSharedOk(true);
+        showToast('Tautan studio disalin ke clipboard');
         setTimeout(() => setSharedOk(false), 1800);
       }
     } catch {
@@ -276,6 +328,18 @@ export default function PhotoStudio({
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      {/* Notifikasi Toast Elegan */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 top-5 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface/95 px-4 py-2 text-xs font-medium text-ink shadow-xl backdrop-blur"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+          <span>{toast}</span>
+        </div>
+      )}
+
       <input
         ref={fileRef}
         type="file"
@@ -330,10 +394,24 @@ export default function PhotoStudio({
               <span className="grid h-12 w-12 place-items-center rounded-full border border-line bg-raised">
                 <Upload className="h-5 w-5" />
               </span>
-              <span className="text-sm text-ink">Unggah atau seret foto ke sini</span>
-              <span className="max-w-xs text-center text-xs">
-                Tanpa foto, kamu tetap bisa membuat gambar baru dari prompt.
+              <span className="text-base font-semibold text-ink">Unggah atau seret foto ke sini</span>
+              <span className="max-w-sm text-center text-xs text-muted">
+                Ubah foto biasa jadi momen istimewa dalam hitungan detik. Tanpa foto, kamu tetap bisa membuat gambar baru dari prompt.
               </span>
+              <div className="mt-2 grid w-full max-w-md grid-cols-3 gap-2 px-4 text-left">
+                <div className="rounded-xl border border-line bg-raised/70 p-2.5">
+                  <div className="text-[11px] font-bold text-ink">1. Unggah</div>
+                  <div className="mt-0.5 text-[10px] leading-snug text-muted">Pilih foto dari HP atau laptop</div>
+                </div>
+                <div className="rounded-xl border border-line bg-raised/70 p-2.5">
+                  <div className="text-[11px] font-bold text-ink">2. Pilih Momen</div>
+                  <div className="mt-0.5 text-[10px] leading-snug text-muted">Klik preset Momen 1-Klik di kanan</div>
+                </div>
+                <div className="rounded-xl border border-line bg-raised/70 p-2.5">
+                  <div className="text-[11px] font-bold text-ink">3. Unduh HD</div>
+                  <div className="mt-0.5 text-[10px] leading-snug text-muted">Atur warna &amp; bagikan ke WA/IG</div>
+                </div>
+              </div>
             </button>
           )}
 
@@ -399,21 +477,43 @@ export default function PhotoStudio({
           <MagicProcessingOverlay active={isExecuting} />
         </div>
 
-        {/* Panel Slider Gaya Sinematik Offline (0 Biaya API) */}
+        {/* Panel Slider & Preset Cepat Gaya Sinematik Offline (0 Biaya API) */}
         {showSliders && (previewUrl || resultUrl) && (
-          <div className="rounded-2xl border border-line bg-surface p-4">
-            <div className="mb-3 flex items-center justify-between">
+          <div className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+            <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-ink">
                 Penyesuaian Warna Offline (Tanpa Batas Kuota)
               </span>
               <button
                 type="button"
-                onClick={() => setAdj(DEFAULT_ADJ)}
+                onClick={() => applyOfflinePreset('asli', 'Asli', DEFAULT_ADJ)}
                 className="text-[11px] font-medium text-muted hover:text-ink"
               >
                 Reset slider
               </button>
             </div>
+
+            {/* 4 Tombol Preset Cepat 1-Klik */}
+            <div className="flex flex-wrap gap-1.5">
+              {OFFLINE_QUICK_PRESETS.map((qp) => {
+                const active = activeOfflineId === qp.id;
+                return (
+                  <button
+                    key={qp.id}
+                    type="button"
+                    onClick={() => applyOfflinePreset(qp.id, qp.label, qp.adj)}
+                    className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? 'border-accent bg-accent text-accent-ink'
+                        : 'border-line bg-raised text-ink hover:border-muted'
+                    }`}
+                  >
+                    {qp.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-4">
               <label className="space-y-1 text-[11px] text-muted">
                 <div className="flex justify-between">
@@ -425,7 +525,10 @@ export default function PhotoStudio({
                   min={50}
                   max={150}
                   value={adj.brightness}
-                  onChange={(e) => setAdj((prev) => ({ ...prev, brightness: Number(e.target.value) }))}
+                  onChange={(e) => {
+                    setActiveOfflineId('custom');
+                    setAdj((prev) => ({ ...prev, brightness: Number(e.target.value) }));
+                  }}
                   className="w-full accent-[var(--accent)]"
                 />
               </label>
@@ -440,7 +543,10 @@ export default function PhotoStudio({
                   min={50}
                   max={160}
                   value={adj.contrast}
-                  onChange={(e) => setAdj((prev) => ({ ...prev, contrast: Number(e.target.value) }))}
+                  onChange={(e) => {
+                    setActiveOfflineId('custom');
+                    setAdj((prev) => ({ ...prev, contrast: Number(e.target.value) }));
+                  }}
                   className="w-full accent-[var(--accent)]"
                 />
               </label>
@@ -455,7 +561,10 @@ export default function PhotoStudio({
                   min={0}
                   max={200}
                   value={adj.saturate}
-                  onChange={(e) => setAdj((prev) => ({ ...prev, saturate: Number(e.target.value) }))}
+                  onChange={(e) => {
+                    setActiveOfflineId('custom');
+                    setAdj((prev) => ({ ...prev, saturate: Number(e.target.value) }));
+                  }}
                   className="w-full accent-[var(--accent)]"
                 />
               </label>
@@ -470,7 +579,10 @@ export default function PhotoStudio({
                   min={0}
                   max={80}
                   value={adj.warmth}
-                  onChange={(e) => setAdj((prev) => ({ ...prev, warmth: Number(e.target.value) }))}
+                  onChange={(e) => {
+                    setActiveOfflineId('custom');
+                    setAdj((prev) => ({ ...prev, warmth: Number(e.target.value) }));
+                  }}
                   className="w-full accent-[var(--accent)]"
                 />
               </label>

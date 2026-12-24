@@ -497,14 +497,42 @@ export default function TrisumaStudioSuite() {
             }}
           />
         ) : (
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 shadow-sm backdrop-blur">
             <button
               type="button"
-              onClick={() => setShowHub(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:border-accent"
+              onClick={() => {
+                setShowHub(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 py-1.5 text-xs font-semibold text-ink transition hover:border-accent"
             >
               ← Kembali ke Beranda
             </button>
+
+            <div className="flex items-center gap-1 rounded-full border border-line bg-raised p-1">
+              <button
+                type="button"
+                onClick={() => setActiveWorkspace('photo')}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  activeWorkspace === 'photo'
+                    ? 'bg-accent text-accent-ink shadow-sm'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                Foto
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveWorkspace('video')}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  (activeWorkspace as string) === 'video'
+                    ? 'bg-accent text-accent-ink shadow-sm'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                Video
+              </button>
+            </div>
           </div>
         )}
 
@@ -802,7 +830,7 @@ export default function TrisumaStudioSuite() {
       )}
 
       {/* ===== Studio Video ===== */}
-      {activeWorkspace === 'video' && (
+      {(activeWorkspace as string) === 'video' && (
         <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>

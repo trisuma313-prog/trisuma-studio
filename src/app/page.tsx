@@ -92,6 +92,7 @@ export default function TrisumaStudioSuite() {
   const [theme, setTheme] = useState<Theme>('dark');
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('photo');
   const [showHub, setShowHub] = useState(true);
+  const [activeRoom, setActiveRoom] = useState<string>('remix-foto');
 
   // Studio Foto
   const [prompt, setPrompt] = useState('');
@@ -488,7 +489,8 @@ export default function TrisumaStudioSuite() {
               setShowHub(false);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onSelectPresetPrompt={(p, r) => {
+            onSelectPresetPrompt={(p, r, roomId) => {
+              if (roomId) setActiveRoom(roomId);
               setPrompt(p);
               if (r) setAspectRatio(r);
               setActiveWorkspace('photo');
@@ -509,34 +511,10 @@ export default function TrisumaStudioSuite() {
               ← Kembali ke Beranda
             </button>
 
-            <div className="flex items-center gap-1 rounded-full border border-line bg-raised p-1">
-              <button
-                type="button"
-                onClick={() => setActiveWorkspace('photo')}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  activeWorkspace === 'photo'
-                    ? 'bg-accent text-accent-ink shadow-sm'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                Foto
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveWorkspace('video')}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  (activeWorkspace as string) === 'video'
-                    ? 'bg-accent text-accent-ink shadow-sm'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                Video
-              </button>
             </div>
-          </div>
         )}
 
-          {!showHub && (<PhotoStudio
+          {!showHub && (<PhotoStudio roomId={activeRoom}
             previewUrl={referencePreview}
             resultUrl={resultAsset?.storage_url ?? null}
             prompt={prompt}
@@ -846,23 +824,7 @@ export default function TrisumaStudioSuite() {
               &larr; Kembali ke Beranda
             </button>
 
-            <div className="flex items-center gap-1 rounded-full border border-line bg-raised p-1">
-              <button
-                type="button"
-                onClick={() => setActiveWorkspace('photo')}
-                className="rounded-full px-3 py-1 text-xs font-medium text-muted transition hover:text-ink"
-              >
-                Foto
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveWorkspace('video')}
-                className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-ink shadow-sm transition"
-              >
-                Video
-              </button>
             </div>
-          </div>
 <h2 className="text-xl font-extrabold tracking-tight text-amber-800 dark:text-amber-500">
                 Studio Video
               </h2>

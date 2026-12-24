@@ -16,7 +16,7 @@ import {
 
 export interface StudioDiscoveryHubProps {
   onSelectMode: (mode: 'photo' | 'video') => void;
-  onSelectPresetPrompt: (prompt: string, ratio?: string) => void;
+  onSelectPresetPrompt: (prompt: string, ratio?: string, roomId?: string) => void;
 }
 
 interface RadialNode {
@@ -233,11 +233,11 @@ export default function StudioDiscoveryHub({
 
   const handleNodeClick = (node: RadialNode) => {
     if (node.mode === 'video') {
-      if (node.prompt) onSelectPresetPrompt(node.prompt, node.ratio);
+      if (node.prompt) onSelectPresetPrompt(node.prompt, node.ratio, node.id);
       onSelectMode('video');
       return;
     }
-    onSelectPresetPrompt(node.prompt, node.ratio);
+    onSelectPresetPrompt(node.prompt, node.ratio, node.id);
   };
 
   const containerBgStyle: React.CSSProperties = customBgUrl
@@ -391,7 +391,7 @@ export default function StudioDiscoveryHub({
           <button
             key={chip.label}
             type="button"
-            onClick={() => onSelectPresetPrompt(chip.prompt, chip.ratio)}
+            onClick={() => onSelectPresetPrompt(chip.prompt, chip.ratio, 'momen')}
             className="rounded-full border border-white/70 bg-white/75 px-3 py-1 text-[11px] font-medium text-zinc-800 shadow-sm backdrop-blur-md transition hover:border-rose-300 hover:bg-white/95"
           >
             {chip.label}

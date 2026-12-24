@@ -65,6 +65,7 @@ function buildCssFilter(baseFilter: string, adj: OfflineAdjustments): string {
 }
 
 export interface PhotoStudioProps {
+  roomId?: string;
   previewUrl: string | null;
   resultUrl: string | null;
   prompt: string;
@@ -193,6 +194,7 @@ async function buildExportBlob(
 }
 
 export default function PhotoStudio({
+  roomId = 'remix-foto',
   previewUrl,
   resultUrl,
   prompt,
@@ -342,6 +344,37 @@ export default function PhotoStudio({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Sesuaikan tab awal & identitas ruang kerja berdasarkan node yang diklik
+  useEffect(() => {
+    if (roomId === 'gaya-art') setTab('skill');
+    else if (roomId === 'remix-foto') setTab('prompt');
+    else setTab('cepat');
+  }, [roomId]);
+
+  const ROOM_META: Record<string, { title: string; subtitle: string; badge: string }> = {
+    'remix-foto': {
+      title: 'Remix Foto Studio',
+      subtitle: 'Mode prompt presisi untuk meningkatkan detail, pencahayaan, dan gaya foto.',
+      badge: 'Prompt Mode',
+    },
+    'momen': {
+      title: 'Momen 1-Klik Studio',
+      subtitle: 'Pilih preset instan siap pakai — 1 klik langsung estetik.',
+      badge: 'Preset Instan',
+    },
+    'gaya-art': {
+      title: 'Gaya Art Studio',
+      subtitle: 'Fokus pada skill artistik: Watercolor, Sketch, dan ilustrasi kreatif.',
+      badge: 'Art Skills',
+    },
+    'kolase': {
+      title: 'Kolase & Komposisi Studio',
+      subtitle: 'Tata rasio persegi 1:1 dan komposisi bersih untuk produk atau feed.',
+      badge: 'Layout 1:1',
+    },
+  };
+  const currentRoom = ROOM_META[roomId] || ROOM_META['remix-foto'];
+
   const tabs: { id: Tab; label: string }[] = [
     { id: 'cepat', label: 'Cepat' },
     { id: 'skill', label: 'Skill' },
@@ -361,6 +394,16 @@ export default function PhotoStudio({
           <span>{toast}</span>
         </div>
       )}
+
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface/90 px-4 py-3 lg:col-span-2">
+        <div>
+          <h2 className="text-sm font-bold text-ink">{currentRoom.title}</h2>
+          <p className="text-xs text-muted">{currentRoom.subtitle}</p>
+        </div>
+        <span className="rounded-full border border-line bg-raised px-3 py-1 text-[11px] font-semibold text-ink">
+          {currentRoom.badge}
+        </span>
+      </div>
 
       <input
         ref={fileRef}

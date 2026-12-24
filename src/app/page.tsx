@@ -800,6 +800,20 @@ export default function TrisumaStudioSuite() {
         <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
+          <div className="mb-4 flex items-center">
+            <button
+              type="button"
+              onClick={() => {
+                setShowHub(true);
+                setActiveWorkspace('photo');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
+            >
+              &larr; Kembali ke Beranda
+            </button>
+          </div>
+
                         
 <h2 className="text-xl font-extrabold tracking-tight text-amber-800 dark:text-amber-500">
                 Studio Video

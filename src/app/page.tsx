@@ -94,6 +94,7 @@ export default function TrisumaStudioSuite() {
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('photo');
   const [showHub, setShowHub] = useState(true);
   const [activeRoom, setActiveRoom] = useState<string>('remix-foto');
+  const [openProEditor, setOpenProEditor] = useState<boolean>(false);
 
   // Studio Foto
   const [prompt, setPrompt] = useState('');
@@ -501,20 +502,75 @@ export default function TrisumaStudioSuite() {
           />
         ) : null}
 
-          {!showHub && activeWorkspace === 'photo' && (
-          <StudioRoomWorkspace
-            roomId={activeRoom}
-            onBack={() => {
-              setShowHub(true);
-              setActiveWorkspace('photo');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onRunInMainEditor={(p, r) => {
-              setPrompt(p);
-              if (r) setAspectRatio(r);
-            }}
-          />
-        )}
+          {!showHub && activeWorkspace === 'photo' && !openProEditor && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOpenProEditor(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                  Buka Editor Pro &amp; Semua Skill
+                </button>
+              </div>
+              <StudioRoomWorkspace
+                roomId={activeRoom}
+                onBack={() => {
+                  setShowHub(true);
+                  setActiveWorkspace('photo');
+                  setOpenProEditor(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onRunInMainEditor={(p, r) => {
+                  setPrompt(p);
+                  if (r) setAspectRatio(r);
+                  setOpenProEditor(true);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </div>
+          )}
+
+          {!showHub && activeWorkspace === 'photo' && openProEditor && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOpenProEditor(false)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
+                >
+                  &larr; Kembali ke Ruang
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHub(true);
+                    setOpenProEditor(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 py-1.5 text-xs font-medium text-muted transition hover:text-ink"
+                >
+                  Beranda
+                </button>
+              </div>
+              <PhotoStudio
+                roomId={activeRoom}
+                previewUrl={referencePreview}
+                resultUrl={videoSourceImageUrl ?? null}
+                prompt={prompt}
+                aspectRatio={aspectRatio}
+                isExecuting={isExecuting}
+                matchedNames={resolved.matchedSkills.map((s) => s.name)}
+                droppedNames={resolved.droppedSkills.map((s) => s.name)}
+                onPromptChange={setPrompt}
+                onAspectRatioChange={setAspectRatio}
+                onFile={handleFile}
+                onExecute={() => void handleExecutePhotoStudio()}
+                onReset={handleReset}
+              />
+            </div>
+          )}
 
 
           {errorBox}

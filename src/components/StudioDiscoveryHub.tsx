@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Sparkles,
   Film,
@@ -8,7 +8,6 @@ import {
   Layers,
   Wand2,
   Palette,
-  ArrowRight,
   Search,
 } from 'lucide-react';
 
@@ -17,13 +16,92 @@ export interface StudioDiscoveryHubProps {
   onSelectPresetPrompt: (prompt: string, ratio?: string) => void;
 }
 
-const QUICK_ACTIONS = [
-  { id: 'photo-remix', label: 'Remix Foto', icon: ImageIcon, mode: 'photo' as const, color: 'text-amber-500' },
-  { id: 'video-maker', label: 'Buat Video', icon: Film, mode: 'video' as const, color: 'text-emerald-500' },
-  { id: 'moods', label: 'Momen 1-Klik', icon: Sparkles, mode: 'photo' as const, color: 'text-sky-500' },
-  { id: 'art-style', label: 'Gaya Art', icon: Palette, mode: 'photo' as const, color: 'text-pink-500' },
-  { id: 'collage', label: 'Kolase', icon: Layers, mode: 'photo' as const, color: 'text-violet-500' },
-  { id: 'cinematic', label: 'Sinematik', icon: Wand2, mode: 'video' as const, color: 'text-orange-500' },
+interface RadialNode {
+  id: string;
+  label: string;
+  sublabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+  mode: 'photo' | 'video';
+  prompt: string;
+  ratio: string;
+  color: string;
+  ring: string;
+  angleDeg: number; // posisi melingkar
+}
+
+const RADIAL_NODES: RadialNode[] = [
+  {
+    id: 'remix-foto',
+    label: 'Remix Foto',
+    sublabel: 'Edit & tingkatkan foto',
+    icon: ImageIcon,
+    mode: 'photo',
+    prompt: '/photorealistic perbaiki pencahayaan, warna alami, dan ketajaman detail foto',
+    ratio: '3:4',
+    color: 'text-amber-500',
+    ring: 'hover:border-amber-500/70',
+    angleDeg: -90, // Atas
+  },
+  {
+    id: 'edit-video',
+    label: 'Edit Video',
+    sublabel: 'Buat video sinematik',
+    icon: Film,
+    mode: 'video',
+    prompt: '',
+    ratio: '9:16',
+    color: 'text-emerald-500',
+    ring: 'hover:border-emerald-500/70',
+    angleDeg: -30, // Kanan atas
+  },
+  {
+    id: 'momen',
+    label: 'Momen 1-Klik',
+    sublabel: 'Preset instan siap pakai',
+    icon: Sparkles,
+    mode: 'photo',
+    prompt: '/goldenhour cahaya sore keemasan hangat natural sinematik',
+    ratio: '3:4',
+    color: 'text-sky-500',
+    ring: 'hover:border-sky-500/70',
+    angleDeg: 30, // Kanan bawah
+  },
+  {
+    id: 'gaya-art',
+    label: 'Gaya Art',
+    sublabel: 'Cat air & sketsa artistik',
+    icon: Palette,
+    mode: 'photo',
+    prompt: '/watercolor ubah foto menjadi gaya lukisan cat air artistik lembut',
+    ratio: '4:5',
+    color: 'text-pink-500',
+    ring: 'hover:border-pink-500/70',
+    angleDeg: 90, // Bawah
+  },
+  {
+    id: 'kolase',
+    label: 'Kolase',
+    sublabel: 'Komposisi estetik rapi',
+    icon: Layers,
+    mode: 'photo',
+    prompt: '/productphoto tata komposisi foto bersih profesional dan estetik',
+    ratio: '1:1',
+    color: 'text-violet-500',
+    ring: 'hover:border-violet-500/70',
+    angleDeg: 150, // Kiri bawah
+  },
+  {
+    id: 'cinematic',
+    label: 'Cinematic',
+    sublabel: 'Nuansa film & iklan',
+    icon: Wand2,
+    mode: 'video',
+    prompt: '/cinematicphoto kontras dramatis, pencahayaan film, kualitas tinggi',
+    ratio: '16:9',
+    color: 'text-orange-500',
+    ring: 'hover:border-orange-500/70',
+    angleDeg: 210, // Kiri atas
+  },
 ];
 
 const SUGGESTION_CHIPS = [
@@ -35,152 +113,87 @@ const SUGGESTION_CHIPS = [
   { label: 'Reels / TikTok', prompt: '/cinematicphoto kontras tajam siap video vertikal', ratio: '9:16' },
 ];
 
-const REMIX_CARDS = [
-  {
-    id: 'sunset',
-    title: 'Tropical Sunset',
-    subtitle: 'Latar pantai senja hangat',
-    prompt: '/goldenhour /cinematicphoto latar belakang senja hangat keemasan alami',
-    beforeBg: 'from-slate-500 to-slate-700',
-    afterBg: 'from-amber-400 via-orange-500 to-rose-600',
-    ratio: '9:16',
-  },
-  {
-    id: 'umkm',
-    title: 'Studio Produk',
-    subtitle: 'Tampil mewah siap jualan',
-    prompt: '/productphoto studio bersih, bayangan lembut profesional, tajam',
-    beforeBg: 'from-zinc-400 to-zinc-600',
-    afterBg: 'from-emerald-400 via-teal-500 to-cyan-600',
-    ratio: '1:1',
-  },
-  {
-    id: 'watercolor',
-    title: 'Watercolor Art',
-    subtitle: 'Sentuhan lukisan cat air',
-    prompt: '/watercolor ubah gaya visual menjadi lukisan cat air artistik',
-    beforeBg: 'from-stone-500 to-stone-700',
-    afterBg: 'from-pink-400 via-purple-500 to-indigo-600',
-    ratio: '3:4',
-  },
-  {
-    id: 'sketch',
-    title: 'Sketch Classic',
-    subtitle: 'Sketsa pensil modern',
-    prompt: '/sketch ubah latar dan garis menjadi sketsa pensil artistik bersih',
-    beforeBg: 'from-neutral-600 to-neutral-800',
-    afterBg: 'from-zinc-200 via-zinc-400 to-zinc-600',
-    ratio: '4:5',
-  },
-];
-
 export default function StudioDiscoveryHub({
   onSelectMode,
   onSelectPresetPrompt,
 }: StudioDiscoveryHubProps) {
+  const [hovered, setHovered] = useState<RadialNode | null>(null);
+
+  const handleNodeClick = (node: RadialNode) => {
+    if (node.mode === 'video') {
+      if (node.prompt) onSelectPresetPrompt(node.prompt, node.ratio);
+      onSelectMode('video');
+      return;
+    }
+    onSelectPresetPrompt(node.prompt, node.ratio);
+  };
+
   return (
-    <section className="space-y-6 rounded-2xl border border-line bg-surface p-4 sm:p-6">
-      {/* 1. Header & Prompt Pencarian ala "Help me create" */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight text-ink">
-              Mau buat momen apa hari ini?
-            </h2>
-            <p className="text-xs text-muted">
-              Pilih gaya instan di bawah atau langsung masuk ke editor Foto &amp; Video.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onSelectMode('photo')}
-            className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink transition hover:opacity-90"
-          >
-            Mulai Edit <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+    <section className="flex flex-col items-center justify-center rounded-3xl border border-line bg-surface/90 px-4 py-8 shadow-sm sm:py-10">
+      {/* Diagram Melingkar (Radial Orbital Menu) */}
+      <div className="relative h-[340px] w-[340px] sm:h-[420px] sm:w-[420px]">
+        {/* Cincin orbit luar & dalam */}
+        <div className="pointer-events-none absolute inset-[26px] rounded-full border border-dashed border-line/80 sm:inset-[34px]" />
+        <div className="pointer-events-none absolute inset-[88px] rounded-full border border-line/50 sm:inset-[110px]" />
 
-        {/* Chip Saran Instan */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
-            <Search className="h-3 w-3" /> Saran cepat:
+        {/* Lingkaran Inti di Tengah */}
+        <div className="absolute left-1/2 top-1/2 z-10 flex h-28 w-28 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border border-line bg-raised p-3 text-center shadow-lg sm:h-36 sm:w-36">
+          <Sparkles className="mb-1 h-4 w-4 text-accent" />
+          <span className="text-[11px] font-bold leading-tight text-ink sm:text-xs">
+            {hovered ? hovered.label : 'TRISUMA'}
           </span>
-          {SUGGESTION_CHIPS.map((chip) => (
-            <button
-              key={chip.label}
-              type="button"
-              onClick={() => onSelectPresetPrompt(chip.prompt, chip.ratio)}
-              className="rounded-full border border-line bg-raised px-3 py-1 text-[11px] font-medium text-ink transition hover:border-accent"
-            >
-              {chip.label}
-            </button>
-          ))}
+          <span className="mt-0.5 line-clamp-2 text-[9px] leading-tight text-muted sm:text-[10px]">
+            {hovered ? hovered.sublabel : 'Pilih fitur editing'}
+          </span>
         </div>
-      </div>
 
-      {/* 2. Quick Actions 6 Tombol (Gabungan Video 1 & 2) */}
-      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-        {QUICK_ACTIONS.map((item) => {
-          const Icon = item.icon;
+        {/* 6 Node Fitur Mengorbit */}
+        {RADIAL_NODES.map((node) => {
+          const Icon = node.icon;
+          const rad = (node.angleDeg * Math.PI) / 180;
+          // Radius dalam persen agar selalu presisi di HP maupun laptop
+          const rPct = 37;
+          const leftPct = 50 + rPct * Math.cos(rad);
+          const topPct = 50 + rPct * Math.sin(rad);
+
           return (
             <button
-              key={item.id}
+              key={node.id}
               type="button"
-              onClick={() => onSelectMode(item.mode)}
-              className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-line bg-raised/70 p-3 text-center transition hover:border-accent hover:bg-raised"
+              onClick={() => handleNodeClick(node)}
+              onMouseEnter={() => setHovered(node)}
+              onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered(node)}
+              onBlur={() => setHovered(null)}
+              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+              className={`group absolute z-20 flex w-[84px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border border-line bg-surface/95 px-2 py-2.5 text-center shadow-md backdrop-blur transition-all duration-200 hover:scale-105 hover:bg-raised sm:w-[100px] sm:py-3 ${node.ring}`}
             >
-              <span className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-surface shadow-sm">
-                <Icon className={`h-4 w-4 ${item.color}`} />
+              <span className="grid h-8 w-8 place-items-center rounded-xl border border-line bg-raised transition group-hover:scale-105 sm:h-9 sm:w-9">
+                <Icon className={`h-4 w-4 ${node.color}`} />
               </span>
-              <span className="text-[11px] font-semibold text-ink">{item.label}</span>
+              <span className="text-[10px] font-semibold leading-tight text-ink sm:text-[11px]">
+                {node.label}
+              </span>
             </button>
           );
         })}
       </div>
 
-      {/* 3. Rak Kartu "Remix" Before / After Split */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-ink">Remix Foto &amp; Video</h3>
+      {/* Saran Cepat — Estetik & Melengkapi */}
+      <div className="mt-4 flex max-w-2xl flex-wrap items-center justify-center gap-2">
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
+          <Search className="h-3 w-3" /> Saran cepat:
+        </span>
+        {SUGGESTION_CHIPS.map((chip) => (
           <button
+            key={chip.label}
             type="button"
-            onClick={() => onSelectMode('photo')}
-            className="text-xs font-medium text-muted transition hover:text-ink"
+            onClick={() => onSelectPresetPrompt(chip.prompt, chip.ratio)}
+            className="rounded-full border border-line bg-raised/80 px-3 py-1 text-[11px] font-medium text-ink transition hover:border-accent hover:bg-raised"
           >
-            Lihat semua
+            {chip.label}
           </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {REMIX_CARDS.map((card) => (
-            <button
-              key={card.id}
-              type="button"
-              onClick={() => onSelectPresetPrompt(card.prompt, card.ratio)}
-              className="group relative overflow-hidden rounded-2xl border border-line bg-raised text-left transition hover:border-accent hover:shadow-md"
-            >
-              {/* Visual Split Before / After */}
-              <div className="relative h-28 w-full overflow-hidden">
-                <div className={`absolute inset-0 bg-gradient-to-br ${card.beforeBg}`} />
-                <div
-                  className={`absolute inset-0 bg-gradient-to-br ${card.afterBg}`}
-                  style={{ clipPath: 'polygon(48% 0, 100% 0, 100% 100%, 34% 100%)' }}
-                />
-                <span className="absolute left-2 top-2 rounded-full bg-black/50 px-2 py-0.5 text-[9px] font-medium text-white backdrop-blur">
-                  Asli
-                </span>
-                <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-semibold text-zinc-900 shadow">
-                  AI
-                </span>
-              </div>
-
-              <div className="p-2.5">
-                <div className="truncate text-xs font-bold text-ink">{card.title}</div>
-                <div className="truncate text-[10px] text-muted">{card.subtitle}</div>
-              </div>
-            </button>
-          ))}
-        </div>
+        ))}
       </div>
     </section>
   );

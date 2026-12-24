@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Upload,
   RotateCcw,
@@ -319,6 +319,28 @@ export default function PhotoStudio({
       setExporting(false);
     }
   };
+
+  // Shortcut Keyboard Desktop: Ctrl+Enter (Jalankan), Ctrl+S (Unduh HD), Esc (Tutup Slider)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        if (!isExecuting && prompt.trim()) {
+          e.preventDefault();
+          onExecute();
+          showToast('Memproses dengan shortcut Ctrl+Enter...');
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        if (exportTargetUrl && !exporting) {
+          e.preventDefault();
+          void handleDownload();
+        }
+      } else if (e.key === 'Escape' && showSliders) {
+        setShowSliders(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'cepat', label: 'Cepat' },

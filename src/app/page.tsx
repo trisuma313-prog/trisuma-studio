@@ -91,6 +91,7 @@ const VIDEO_TABS: { id: VideoTab; label: string }[] = [
 export default function TrisumaStudioSuite() {
   const [theme, setTheme] = useState<Theme>('dark');
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('photo');
+  const [showHub, setShowHub] = useState(true);
 
   // Studio Foto
   const [prompt, setPrompt] = useState('');
@@ -480,18 +481,34 @@ export default function TrisumaStudioSuite() {
       {/* ===== Studio Foto (Google Photos + VivaVideo + KineMaster) ===== */}
       {activeWorkspace === 'photo' && (
         <main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
-                  <StudioDiscoveryHub
-          onSelectMode={(m) => {
-            setActiveWorkspace(m);
-          }}
-          onSelectPresetPrompt={(p, r) => {
-            if (typeof setPrompt === 'function') setPrompt(p);
-            if (r && typeof setAspectRatio === 'function') setAspectRatio(r);
-            setActiveWorkspace('photo');
-          }}
-        />
+                          {showHub ? (
+          <StudioDiscoveryHub
+            onSelectMode={(m) => {
+              setActiveWorkspace(m);
+              setShowHub(false);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onSelectPresetPrompt={(p, r) => {
+              setPrompt(p);
+              if (r) setAspectRatio(r);
+              setActiveWorkspace('photo');
+              setShowHub(false);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        ) : (
+          <div className="mb-3 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setShowHub(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:border-accent"
+            >
+              ← Kembali ke Beranda
+            </button>
+          </div>
+        )}
 
-          <PhotoStudio
+          {!showHub && (<PhotoStudio
             previewUrl={referencePreview}
             resultUrl={resultAsset?.storage_url ?? null}
             prompt={prompt}
@@ -504,7 +521,7 @@ export default function TrisumaStudioSuite() {
             onFile={handleFile}
             onExecute={() => void handleExecutePhotoStudio()}
             onReset={handleReset}
-          />
+          />)}
 
           {errorBox}
 
@@ -915,7 +932,7 @@ export default function TrisumaStudioSuite() {
         </main>
       )}
 
-      <WorkspacePillDock active={activeWorkspace} onChange={setActiveWorkspace} />
+      {/* Dock bawah dihilangkan karena navigasi sudah lengkap di atas */}
     </div>
   );
 }

@@ -834,7 +834,36 @@ export default function TrisumaStudioSuite() {
         <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-xl font-extrabold tracking-tight text-amber-800 dark:text-amber-500">
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 shadow-sm backdrop-blur">
+            <button
+              type="button"
+              onClick={() => {
+                setShowHub(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 py-1.5 text-xs font-semibold text-ink transition hover:border-accent"
+            >
+              &larr; Kembali ke Beranda
+            </button>
+
+            <div className="flex items-center gap-1 rounded-full border border-line bg-raised p-1">
+              <button
+                type="button"
+                onClick={() => setActiveWorkspace('photo')}
+                className="rounded-full px-3 py-1 text-xs font-medium text-muted transition hover:text-ink"
+              >
+                Foto
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveWorkspace('video')}
+                className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-ink shadow-sm transition"
+              >
+                Video
+              </button>
+            </div>
+          </div>
+<h2 className="text-xl font-extrabold tracking-tight text-amber-800 dark:text-amber-500">
                 Studio Video
               </h2>
               <p className="text-sm text-muted">Jadikan hasil foto menjadi video, atau rapikan video gerakan nyata.</p>

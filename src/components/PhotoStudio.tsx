@@ -346,31 +346,32 @@ export default function PhotoStudio({
 
   // Sesuaikan tab awal & identitas ruang kerja berdasarkan node yang diklik
   useEffect(() => {
-    if (roomId === 'gaya-art') setTab('skill');
+    if (roomId === 'gaya-art') { setTab('skill'); setShowSliders(false); }
+    else if (roomId === 'kolase') { setTab('cepat'); setShowSliders(true); }
     else if (roomId === 'remix-foto') setTab('prompt');
     else setTab('cepat');
   }, [roomId]);
 
-  const ROOM_META: Record<string, { title: string; subtitle: string; badge: string }> = {
+  const ROOM_META: Record<string, { title: string; subtitle: string; badge: string; accent: string }> = {
     'remix-foto': {
       title: 'Remix Foto Studio',
       subtitle: 'Mode prompt presisi untuk meningkatkan detail, pencahayaan, dan gaya foto.',
-      badge: 'Prompt Mode',
+      badge: 'Prompt Mode', accent: 'bg-amber-500/15 text-amber-600 border-amber-500/30',
     },
     'momen': {
       title: 'Momen 1-Klik Studio',
       subtitle: 'Pilih preset instan siap pakai — 1 klik langsung estetik.',
-      badge: 'Preset Instan',
+      badge: 'Preset Instan', accent: 'bg-sky-500/15 text-sky-600 border-sky-500/30',
     },
     'gaya-art': {
       title: 'Gaya Art Studio',
       subtitle: 'Fokus pada skill artistik: Watercolor, Sketch, dan ilustrasi kreatif.',
-      badge: 'Art Skills',
+      badge: 'Art Skills', accent: 'bg-pink-500/15 text-pink-600 border-pink-500/30',
     },
     'kolase': {
       title: 'Kolase & Komposisi Studio',
       subtitle: 'Tata rasio persegi 1:1 dan komposisi bersih untuk produk atau feed.',
-      badge: 'Layout 1:1',
+      badge: 'Layout 1:1', accent: 'bg-violet-500/15 text-violet-600 border-violet-500/30',
     },
   };
   const currentRoom = ROOM_META[roomId] || ROOM_META['remix-foto'];
@@ -400,7 +401,7 @@ export default function PhotoStudio({
           <h2 className="text-sm font-bold text-ink">{currentRoom.title}</h2>
           <p className="text-xs text-muted">{currentRoom.subtitle}</p>
         </div>
-        <span className="rounded-full border border-line bg-raised px-3 py-1 text-[11px] font-semibold text-ink">
+        <span className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${currentRoom.accent}`}>
           {currentRoom.badge}
         </span>
       </div>

@@ -1,13 +1,39 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Upload, RotateCcw, Play, Loader2, Download, Share2, Check } from 'lucide-react';
+import { Upload, RotateCcw, Play, Loader2, Download, Share2, Check, SlidersHorizontal } from 'lucide-react';
 import MagicProcessingOverlay from './MagicProcessingOverlay';
 import SkillPicker from './SkillPicker';
 import { STUDIO_PRESETS, PRESET_GROUPS, type StudioPreset } from '@/lib/studio-presets';
 import { togglePromptSkill, activeSkillCodes } from '@/lib/skill-registry';
 
 type Tab = 'cepat' | 'skill' | 'prompt';
+
+interface OfflineAdjustments {
+  brightness: number; // 100 = normal
+  contrast: number;   // 100 = normal
+  saturate: number;   // 100 = normal
+  warmth: number;     // 0 = normal (sepia %)
+}
+
+const DEFAULT_ADJ: OfflineAdjustments = {
+  brightness: 100,
+  contrast: 100,
+  saturate: 100,
+  warmth: 0,
+};
+
+function buildCssFilter(baseFilter: string, adj: OfflineAdjustments): string {
+  const isDefault =
+    adj.brightness === 100 &&
+    adj.contrast === 100 &&
+    adj.saturate === 100 &&
+    adj.warmth === 0;
+  if (isDefault) return baseFilter === 'none' ? 'none' : baseFilter;
+
+  const extra = `brightness(${adj.brightness}%) contrast(${adj.contrast}%) saturate(${adj.saturate}%) sepia(${adj.warmth}%)`;
+  return baseFilter && baseFilter !== 'none' ? `${baseFilter} ${extra}` : extra;
+}
 
 export interface PhotoStudioProps {
   previewUrl: string | null;
@@ -24,13 +50,26 @@ export interface PhotoStudioProps {
   onReset: () => void;
 }
 
-function BeforeAfter({ before, after }: { before: string | null; after: string }) {
+function BeforeAfter({
+  before,
+  after,
+  filter,
+}: {
+  before: string | null;
+  after: string;
+  filter: string;
+}) {
   const [pos, setPos] = useState(50);
 
   if (!before) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={after} alt="Hasil Studio" className="h-full w-full object-contain" />
+      <img
+        src={after}
+        alt="Hasil Studio"
+        style={{ filter }}
+        className="h-full w-full object-contain transition-[filter] duration-150"
+      />
     );
   }
 
@@ -42,8 +81,8 @@ function BeforeAfter({ before, after }: { before: string | null; after: string }
       <img
         src={after}
         alt="Sesudah"
-        className="absolute inset-0 h-full w-full object-contain"
-        style={{ clipPath: `inset(0 0 0 ${pos}%)` }}
+        className="absolute inset-0 h-full w-full object-contain transition-[filter] duration-150"
+        style={{ clipPath: `inset(0 0 0 ${pos}%)`, filter }}
       />
       <div
         className="pointer-events-none absolute bottom-0 top-0 w-px bg-white/90 shadow"
@@ -68,8 +107,12 @@ function BeforeAfter({ before, after }: { before: string | null; after: string }
   );
 }
 
-/** Render gambar ke Canvas + opsional watermark elegan TRISUMA STUDIO */
-async function buildExportBlob(imageUrl: string, addWatermark: boolean): Promise<Blob> {
+/** Render gambar ke Canvas + filter offline + opsional watermark elegan TRISUMA STUDIO */
+async function buildExportBlob(
+  imageUrl: string,
+  addWatermark: boolean,
+  cssFilter: string
+): Promise<Blob> {
   const img = new Image();
   img.crossOrigin = 'anonymous';
   await new Promise<void>((resolve, reject) => {
@@ -84,7 +127,9 @@ async function buildExportBlob(imageUrl: string, addWatermark: boolean): Promise
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas tidak tersedia.');
 
+  ctx.filter = cssFilter && cssFilter !== 'none' ? cssFilter : 'none';
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  ctx.filter = 'none';
 
   if (addWatermark) {
     const fontSize = Math.max(16, Math.round(canvas.width * 0.022));
@@ -138,16 +183,24 @@ export default function PhotoStudio({
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
+  // Mode Gaya Sinematik Offline (Slider Cepat Tanpa Batas Kuota)
+  const [showSliders, setShowSliders] = useState(false);
+  const [adj, setAdj] = useState<OfflineAdjustments>(DEFAULT_ADJ);
+
   // Fitur Ekspor & Bagikan 1-Klik
   const [addWatermark, setAddWatermark] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [sharedOk, setSharedOk] = useState(false);
+
+  const combinedFilter = buildCssFilter(previewFilter, adj);
+  const exportTargetUrl = resultUrl || previewUrl;
 
   const handleFiles = (files: FileList | null) => {
     const file = files?.[0];
     if (file && file.type.startsWith('image/')) {
       setActivePresetId(null);
       setPreviewFilter('none');
+      setAdj(DEFAULT_ADJ);
       onPromptChange('');
       onFile(file);
     }
@@ -163,14 +216,15 @@ export default function PhotoStudio({
   const handleReset = () => {
     setActivePresetId(null);
     setPreviewFilter('none');
+    setAdj(DEFAULT_ADJ);
     onReset();
   };
 
   const handleDownload = async () => {
-    if (!resultUrl || exporting) return;
+    if (!exportTargetUrl || exporting) return;
     setExporting(true);
     try {
-      const blob = await buildExportBlob(resultUrl, addWatermark);
+      const blob = await buildExportBlob(exportTargetUrl, addWatermark, combinedFilter);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -180,9 +234,8 @@ export default function PhotoStudio({
       a.remove();
       URL.revokeObjectURL(url);
     } catch {
-      // Fallback unduh langsung jika CORS menahan canvas
       const a = document.createElement('a');
-      a.href = resultUrl;
+      a.href = exportTargetUrl;
       a.download = `trisuma-studio-${Date.now()}.png`;
       a.target = '_blank';
       a.click();
@@ -192,10 +245,10 @@ export default function PhotoStudio({
   };
 
   const handleShare = async () => {
-    if (!resultUrl || exporting) return;
+    if (!exportTargetUrl || exporting) return;
     setExporting(true);
     try {
-      const blob = await buildExportBlob(resultUrl, addWatermark);
+      const blob = await buildExportBlob(exportTargetUrl, addWatermark, combinedFilter);
       const file = new File([blob], 'trisuma-studio.png', { type: 'image/png' });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
@@ -234,62 +287,81 @@ export default function PhotoStudio({
         }}
       />
 
-      {/* Kanvas Foto — Sticky & Fokus */}
-      <div
-        className={`relative h-[420px] self-start overflow-hidden rounded-2xl border bg-surface lg:sticky lg:top-20 lg:h-[580px] ${
-          dragOver ? 'border-accent' : 'border-line'
-        }`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          handleFiles(e.dataTransfer.files);
-        }}
-      >
-        {resultUrl ? (
-          <BeforeAfter key={resultUrl} before={previewUrl} after={resultUrl} />
-        ) : previewUrl ? (
-          <div className="flex h-full w-full items-center justify-center p-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={previewUrl}
-              alt="Foto referensi"
-              style={{ filter: previewFilter }}
-              className="max-h-full max-w-full rounded-lg object-contain transition-[filter] duration-200"
+      {/* Kanvas Foto + Slider Offline — Sticky & Fokus */}
+      <div className="space-y-3 lg:sticky lg:top-20">
+        <div
+          className={`relative h-[420px] self-start overflow-hidden rounded-2xl border bg-surface lg:h-[580px] ${
+            dragOver ? 'border-accent' : 'border-line'
+          }`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            handleFiles(e.dataTransfer.files);
+          }}
+        >
+          {resultUrl ? (
+            <BeforeAfter
+              key={resultUrl}
+              before={previewUrl}
+              after={resultUrl}
+              filter={combinedFilter}
             />
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted transition hover:text-ink"
-          >
-            <span className="grid h-12 w-12 place-items-center rounded-full border border-line bg-raised">
-              <Upload className="h-5 w-5" />
-            </span>
-            <span className="text-sm text-ink">Unggah atau seret foto ke sini</span>
-            <span className="max-w-xs text-center text-xs">
-              Tanpa foto, kamu tetap bisa membuat gambar baru dari prompt.
-            </span>
-          </button>
-        )}
-
-        {/* Bar Tombol Bawah Kanvas */}
-        {(previewUrl || resultUrl) && (
-          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+          ) : previewUrl ? (
+            <div className="flex h-full w-full items-center justify-center p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewUrl}
+                alt="Foto referensi"
+                style={{ filter: combinedFilter }}
+                className="max-h-full max-w-full rounded-lg object-contain transition-[filter] duration-150"
+              />
+            </div>
+          ) : (
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="rounded-full border border-line bg-bg/85 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur transition hover:bg-raised"
+              className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted transition hover:text-ink"
             >
-              Ganti foto
+              <span className="grid h-12 w-12 place-items-center rounded-full border border-line bg-raised">
+                <Upload className="h-5 w-5" />
+              </span>
+              <span className="text-sm text-ink">Unggah atau seret foto ke sini</span>
+              <span className="max-w-xs text-center text-xs">
+                Tanpa foto, kamu tetap bisa membuat gambar baru dari prompt.
+              </span>
             </button>
+          )}
 
-            {resultUrl && (
+          {/* Bar Tombol Bawah Kanvas */}
+          {(previewUrl || resultUrl) && (
+            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="rounded-full border border-line bg-bg/85 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur transition hover:bg-raised"
+                >
+                  Ganti foto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSliders((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur transition ${
+                    showSliders
+                      ? 'border-accent bg-accent text-accent-ink'
+                      : 'border-line bg-bg/85 text-ink hover:bg-raised'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Atur Warna
+                </button>
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <label className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-bg/85 px-2.5 py-1.5 text-[11px] text-ink backdrop-blur">
                   <input
@@ -321,11 +393,90 @@ export default function PhotoStudio({
                   {exporting ? 'Menyiapkan...' : 'Unduh HD'}
                 </button>
               </div>
-            )}
+            </div>
+          )}
+
+          <MagicProcessingOverlay active={isExecuting} />
+        </div>
+
+        {/* Panel Slider Gaya Sinematik Offline (0 Biaya API) */}
+        {showSliders && (previewUrl || resultUrl) && (
+          <div className="rounded-2xl border border-line bg-surface p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink">
+                Penyesuaian Warna Offline (Tanpa Batas Kuota)
+              </span>
+              <button
+                type="button"
+                onClick={() => setAdj(DEFAULT_ADJ)}
+                className="text-[11px] font-medium text-muted hover:text-ink"
+              >
+                Reset slider
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-4">
+              <label className="space-y-1 text-[11px] text-muted">
+                <div className="flex justify-between">
+                  <span>Kecerahan</span>
+                  <span className="text-ink">{adj.brightness}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={50}
+                  max={150}
+                  value={adj.brightness}
+                  onChange={(e) => setAdj((prev) => ({ ...prev, brightness: Number(e.target.value) }))}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </label>
+
+              <label className="space-y-1 text-[11px] text-muted">
+                <div className="flex justify-between">
+                  <span>Kontras</span>
+                  <span className="text-ink">{adj.contrast}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={50}
+                  max={160}
+                  value={adj.contrast}
+                  onChange={(e) => setAdj((prev) => ({ ...prev, contrast: Number(e.target.value) }))}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </label>
+
+              <label className="space-y-1 text-[11px] text-muted">
+                <div className="flex justify-between">
+                  <span>Saturasi</span>
+                  <span className="text-ink">{adj.saturate}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={200}
+                  value={adj.saturate}
+                  onChange={(e) => setAdj((prev) => ({ ...prev, saturate: Number(e.target.value) }))}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </label>
+
+              <label className="space-y-1 text-[11px] text-muted">
+                <div className="flex justify-between">
+                  <span>Hangat</span>
+                  <span className="text-ink">{adj.warmth}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={80}
+                  value={adj.warmth}
+                  onChange={(e) => setAdj((prev) => ({ ...prev, warmth: Number(e.target.value) }))}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </label>
+            </div>
           </div>
         )}
-
-        <MagicProcessingOverlay active={isExecuting} />
       </div>
 
       {/* Panel Kontrol — Tinggi Terkunci agar Tombol Jalankan Tetap Diam */}

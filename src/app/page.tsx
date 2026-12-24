@@ -711,7 +711,7 @@ export default function TrisumaStudioSuite() {
           {/* GOOGLE PHOTOS-STYLE: GALERI RIWAYAT */}
           <section className="studio-card-pro rounded-2xl border border-line bg-surface/90 p-4 backdrop-blur sm:p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">Galeri Riwayat ({historyList.length})</h2>`r`n              <div className="flex items-center gap-2">{historyList.length > 0 && (<button type="button" onClick={clearAllHistory} className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-medium text-danger transition hover:bg-danger/20">Hapus Semua</button>)}
+              <h2 className="text-sm font-semibold">Galeri Riwayat ({historyList.length})</h2>              <div className="flex items-center gap-2">{historyList.length > 0 && (<button type="button" onClick={clearAllHistory} className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-medium text-danger transition hover:bg-danger/20">Hapus Semua</button>)}
               <button
                 type="button"
                 onClick={() => setShowHistory((v) => !v)}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Upload, RotateCcw, Play, Loader2 } from 'lucide-react';
+import { Upload, RotateCcw, Play, Loader2, Download, Share2, Check } from 'lucide-react';
 import MagicProcessingOverlay from './MagicProcessingOverlay';
 import SkillPicker from './SkillPicker';
 import { STUDIO_PRESETS, PRESET_GROUPS, type StudioPreset } from '@/lib/studio-presets';
@@ -62,10 +62,60 @@ function BeforeAfter({ before, after }: { before: string | null; after: string }
         value={pos}
         onChange={(e) => setPos(Number(e.target.value))}
         aria-label="Geser perbandingan sebelum dan sesudah"
-        className="absolute bottom-4 left-6 right-6 accent-[var(--accent)]"
+        className="absolute bottom-14 left-6 right-6 accent-[var(--accent)]"
       />
     </div>
   );
+}
+
+/** Render gambar ke Canvas + opsional watermark elegan TRISUMA STUDIO */
+async function buildExportBlob(imageUrl: string, addWatermark: boolean): Promise<Blob> {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('Gagal memuat gambar untuk ekspor.'));
+    img.src = imageUrl;
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth || img.width;
+  canvas.height = img.naturalHeight || img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas tidak tersedia.');
+
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  if (addWatermark) {
+    const fontSize = Math.max(16, Math.round(canvas.width * 0.022));
+    const padX = Math.round(fontSize * 0.9);
+    const padY = Math.round(fontSize * 0.65);
+    const text = 'Made with TRISUMA STUDIO';
+
+    ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    const metrics = ctx.measureText(text);
+    const boxW = metrics.width + padX * 1.4;
+    const boxH = fontSize + padY * 1.2;
+    const x = canvas.width - boxW - Math.round(canvas.width * 0.025);
+    const y = canvas.height - boxH - Math.round(canvas.height * 0.025);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, boxW, boxH, boxH / 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + padX * 0.7, y + boxH / 2);
+  }
+
+  return await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('Gagal membuat file gambar.'))),
+      'image/png',
+      1.0
+    );
+  });
 }
 
 export default function PhotoStudio({
@@ -88,10 +138,14 @@ export default function PhotoStudio({
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
+  // Fitur Ekspor & Bagikan 1-Klik
+  const [addWatermark, setAddWatermark] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [sharedOk, setSharedOk] = useState(false);
+
   const handleFiles = (files: FileList | null) => {
     const file = files?.[0];
     if (file && file.type.startsWith('image/')) {
-      // Reset semua pilihan edit & filter lama saat foto diganti
       setActivePresetId(null);
       setPreviewFilter('none');
       onPromptChange('');
@@ -110,6 +164,55 @@ export default function PhotoStudio({
     setActivePresetId(null);
     setPreviewFilter('none');
     onReset();
+  };
+
+  const handleDownload = async () => {
+    if (!resultUrl || exporting) return;
+    setExporting(true);
+    try {
+      const blob = await buildExportBlob(resultUrl, addWatermark);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `trisuma-studio-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      // Fallback unduh langsung jika CORS menahan canvas
+      const a = document.createElement('a');
+      a.href = resultUrl;
+      a.download = `trisuma-studio-${Date.now()}.png`;
+      a.target = '_blank';
+      a.click();
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleShare = async () => {
+    if (!resultUrl || exporting) return;
+    setExporting(true);
+    try {
+      const blob = await buildExportBlob(resultUrl, addWatermark);
+      const file = new File([blob], 'trisuma-studio.png', { type: 'image/png' });
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          title: 'Hasil Edit TRISUMA STUDIO',
+          text: 'Diedit pakai TRISUMA STUDIO',
+          files: [file],
+        });
+      } else {
+        await navigator.clipboard.writeText(window.location.href);
+        setSharedOk(true);
+        setTimeout(() => setSharedOk(false), 1800);
+      }
+    } catch {
+      // Pengguna membatalkan dialog share — abaikan
+    } finally {
+      setExporting(false);
+    }
   };
 
   const tabs: { id: Tab; label: string }[] = [
@@ -175,14 +278,51 @@ export default function PhotoStudio({
           </button>
         )}
 
+        {/* Bar Tombol Bawah Kanvas */}
         {(previewUrl || resultUrl) && (
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="absolute bottom-3 left-3 rounded-full border border-line bg-bg/80 px-3 py-1.5 text-xs text-ink backdrop-blur transition hover:bg-raised"
-          >
-            Ganti foto
-          </button>
+          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="rounded-full border border-line bg-bg/85 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur transition hover:bg-raised"
+            >
+              Ganti foto
+            </button>
+
+            {resultUrl && (
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-bg/85 px-2.5 py-1.5 text-[11px] text-ink backdrop-blur">
+                  <input
+                    type="checkbox"
+                    checked={addWatermark}
+                    onChange={(e) => setAddWatermark(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>Watermark</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  disabled={exporting}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg/85 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur transition hover:bg-raised disabled:opacity-50"
+                >
+                  {sharedOk ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Share2 className="h-3.5 w-3.5" />}
+                  {sharedOk ? 'Link disalin' : 'Bagikan'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={exporting}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink shadow transition hover:opacity-90 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {exporting ? 'Menyiapkan...' : 'Unduh HD'}
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         <MagicProcessingOverlay active={isExecuting} />

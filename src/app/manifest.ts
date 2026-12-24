@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'TRISUMA STUDIO — AI Photo & Cinema Engine',
+    name: 'TRISUMA STUDIO - AI Photo & Cinema Engine',
     short_name: 'TRISUMA',
     description:
       'Edit foto jadi momen istimewa dalam 1 klik, atur warna offline tanpa batas kuota, dan buat video sinematik langsung dari browser.',

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'TRISUMA STUDIO — AI Photo & Cinema Engine',
+  title: 'TRISUMA STUDIO - AI Photo & Cinema Engine',
   description:
     'Edit foto jadi momen istimewa dalam 1 klik, atur warna offline tanpa batas kuota, dan buat video sinematik langsung dari browser. Cepat, privat, dan gratis.',
   keywords: [
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: 'Tri Sudarmawan' }],
   openGraph: {
-    title: 'TRISUMA STUDIO — AI Photo & Cinema Engine',
+    title: 'TRISUMA STUDIO - AI Photo & Cinema Engine',
     description:
       'Ubah foto biasa jadi momen istimewa dalam 1 klik. Dilengkapi 8 preset Momen 1-Klik, slider warna offline, dan Prompt Director Studio.',
     type: 'website',
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TRISUMA STUDIO — AI Photo & Cinema Engine',
+    title: 'TRISUMA STUDIO - AI Photo & Cinema Engine',
     description:
       'Edit foto & video sinematik 1-klik langsung dari browser. Cepat, privat, tanpa batas mode offline.',
   },

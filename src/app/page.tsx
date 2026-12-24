@@ -503,7 +503,7 @@ export default function TrisumaStudioSuite() {
             <button
               type="button"
               onClick={() => {
-                setShowHub(true);
+                setShowHub(true); setActiveWorkspace('photo');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 py-1.5 text-xs font-semibold text-ink transition hover:border-accent"
@@ -816,7 +816,7 @@ export default function TrisumaStudioSuite() {
             <button
               type="button"
               onClick={() => {
-                setShowHub(true);
+                setShowHub(true); setActiveWorkspace('photo');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 py-1.5 text-xs font-semibold text-ink transition hover:border-accent"

@@ -1,0 +1,684 @@
+'use client';
+
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import ProOfflineEditor from '@/components/ProOfflineEditor';
+import VideoAdGenerator from '@/components/VideoAdGenerator';
+import VideoSuperpowersPanel from '@/components/VideoSuperpowersPanel';
+import PhotoStudio from '@/components/PhotoStudio';
+import WorkspacePillDock, { WorkspaceMode } from '@/components/WorkspacePillDock';
+import { applyOfflinePhotoSkills } from '@/lib/offline-photo-engine';
+import { resolveStackedSkills } from '@/lib/skill-registry';
+import { supabase } from '@/lib/supabase';
+import {
+  Loader2, AlertCircle, Copy, Check, Download,
+  Clapperboard, ExternalLink, Sun, Moon, X,
+} from 'lucide-react';
+
+// ---------- Tipe ----------
+interface StudioAsset {
+  asset_type: string;
+  storage_url: string;
+  aspect_ratio?: string;
+  label?: string;
+}
+
+interface ScriptOutput {
+  title?: string;
+  technical_summary?: string;
+  visual_prompt?: string;
+  caption?: string;
+}
+
+interface HistoryItem {
+  id: string | number;
+  title: string | null;
+  prompt: string | null;
+  reference_media_url: string | null;
+  status: string | null;
+  created_at: string;
+}
+
+type Theme = 'dark' | 'light';
+type VideoTab = 'opsiA' | 'opsiB' | 'tokoh' | 'generator';
+
+const HIDDEN_KEY = 'trisuma_hidden_history_ids';
+const THEME_KEY = 'trisuma_studio_theme';
+
+const VIDEO_TABS: { id: VideoTab; label: string }[] = [
+  { id: 'opsiA', label: 'Dari foto' },
+  { id: 'opsiB', label: 'Finishing MP4' },
+  { id: 'tokoh', label: 'Gerakkan tokoh' },
+  { id: 'generator', label: 'Prompt iklan' },
+];
+
+export default function TrisumaStudioSuite() {
+  const [theme, setTheme] = useState<Theme>('dark');
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('photo');
+
+  // Studio Foto
+  const [prompt, setPrompt] = useState('');
+  const [aspectRatio, setAspectRatio] = useState('3:4');
+  const [referenceFile, setReferenceFile] = useState<File | null>(null);
+  const [referencePreview, setReferencePreview] = useState<string | null>(null);
+
+  const [isExecuting, setIsExecuting] = useState(false);
+  const [statusLog, setStatusLog] = useState('Unggah foto, pilih preset atau skill, lalu klik Jalankan.');
+  const [visualNote, setVisualNote] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [scriptOutput, setScriptOutput] = useState<ScriptOutput | null>(null);
+  const [finalAssets, setFinalAssets] = useState<StudioAsset[]>([]);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Riwayat
+  const [historyList, setHistoryList] = useState<HistoryItem[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  // Studio Video
+  const [videoTab, setVideoTab] = useState<VideoTab>('opsiA');
+  const [videoSourceImageUrl, setVideoSourceImageUrl] = useState<string | null>(null);
+  const [importedVideoFile, setImportedVideoFile] = useState<File | null>(null);
+  const [isRenderingVideo, setIsRenderingVideo] = useState(false);
+  const [renderedVideoUrl, setRenderedVideoUrl] = useState<string | null>(null);
+
+  const previewRef = useRef<string | null>(null);
+  const isLight = theme === 'light';
+
+  const resolved = useMemo(() => resolveStackedSkills(prompt), [prompt]);
+
+  // ---------- Efek awal ----------
+  useEffect(() => {
+    const current = document.documentElement.dataset.theme;
+    if (current === 'light' || current === 'dark') setTheme(current);
+    void fetchHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewRef.current?.startsWith('blob:')) URL.revokeObjectURL(previewRef.current);
+    };
+  }, []);
+
+  // ---------- Util ----------
+  const readHidden = (): string[] => {
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const toggleTheme = () => {
+    const next: Theme = isLight ? 'dark' : 'light';
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // storage dibatasi
+    }
+  };
+
+  const copyText = async (key: string, text: string) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      setErrorMsg('Gagal menyalin otomatis. Blok teksnya lalu salin manual.');
+    }
+  };
+
+  const fetchHistory = async () => {
+    setLoadingHistory(true);
+    try {
+      const { data } = await supabase
+        .from('projects')
+        .select('id, title, prompt, reference_media_url, status, created_at')
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (data) {
+        const hidden = readHidden();
+        setHistoryList(
+          (data as HistoryItem[]).filter((item) => !hidden.includes(String(item.id))).slice(0, 6)
+        );
+      }
+    } catch {
+      // tabel belum ada atau belum terisi
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const hideHistoryItem = async (id: string | number) => {
+    const key = String(id);
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(Array.from(new Set([...readHidden(), key]))));
+    } catch {
+      // abaikan
+    }
+    setHistoryList((prev) => prev.filter((item) => String(item.id) !== key));
+    try {
+      await supabase.from('projects').delete().eq('id', id);
+    } catch {
+      // bila policy DELETE tidak aktif, item tetap disembunyikan secara lokal
+    }
+  };
+
+  // ---------- Foto referensi ----------
+  const replacePreview = (next: string | null) => {
+    if (previewRef.current?.startsWith('blob:')) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = next;
+    setReferencePreview(next);
+  };
+
+  const handleFile = (file: File) => {
+    setReferenceFile(file);
+    replacePreview(URL.createObjectURL(file));
+    setFinalAssets([]);
+    setScriptOutput(null);
+    setVisualNote(null);
+  };
+
+  const handleReset = () => {
+    setReferenceFile(null);
+    replacePreview(null);
+    setPrompt('');
+    setErrorMsg(null);
+    setFinalAssets([]);
+    setScriptOutput(null);
+    setVisualNote(null);
+  };
+
+  // ---------- Eksekusi Studio Foto ----------
+  const handleExecutePhotoStudio = async () => {
+    const activePrompt = prompt.trim();
+    if (!activePrompt) {
+      setErrorMsg('Pilih preset, skill, atau tulis perintah terlebih dahulu.');
+      return;
+    }
+    if (isExecuting) return;
+
+    const stacked = resolveStackedSkills(activePrompt);
+
+    setIsExecuting(true);
+    setErrorMsg(null);
+    setVisualNote(null);
+    setFinalAssets([]);
+    setScriptOutput(null);
+
+    let onlineError: string | null = null;
+    let generated: StudioAsset | null = null;
+
+    // --- Jalur online ---
+    try {
+      let uploadedReferenceUrl: string | null = null;
+
+      if (referenceFile) {
+        setStatusLog('1/3 Mengunggah foto referensi...');
+        const fileExt = referenceFile.name.split('.').pop() || 'jpg';
+        const fileName = `photo_${Date.now()}.${fileExt}`;
+        const { error: uploadError } = await supabase.storage
+          .from('trisuma-media')
+          .upload(fileName, referenceFile);
+        if (uploadError) throw new Error(`Gagal upload foto: ${uploadError.message}`);
+        const { data: publicUrlData } = supabase.storage.from('trisuma-media').getPublicUrl(fileName);
+        uploadedReferenceUrl = publicUrlData.publicUrl;
+      }
+
+      setStatusLog('2/3 Menyimpan sesi proyek...');
+      const { data: projectData, error: projectError } = await supabase
+        .from('projects')
+        .insert({
+          title: activePrompt.slice(0, 45),
+          mode: 'photo_edit',
+          prompt: activePrompt,
+          reference_media_url: uploadedReferenceUrl,
+          motion_settings: { skills: stacked.matchedSkills.map((s) => s.code) },
+          status: 'queued',
+        })
+        .select()
+        .single();
+      if (projectError) throw new Error(`Gagal simpan proyek: ${projectError.message}`);
+
+      setStatusLog(`3/3 Menjalankan ${stacked.matchedSkills.length} skill via ${stacked.assignedAgents.join(' + ')}...`);
+      const res = await fetch('/api/produce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project_id: projectData.id,
+          prompt: activePrompt,
+          reference_media_url: uploadedReferenceUrl,
+          aspect_ratio: aspectRatio,
+        }),
+      });
+      const apiResult = await res.json();
+      if (!res.ok) throw new Error(apiResult.message || 'Gagal memproses visual.');
+
+      if (apiResult.script) setScriptOutput(apiResult.script as ScriptOutput);
+      if (apiResult.visualNote) setVisualNote(String(apiResult.visualNote));
+      if (Array.isArray(apiResult.assets) && apiResult.assets[0]?.storage_url) {
+        generated = apiResult.assets[0] as StudioAsset;
+      }
+    } catch (err) {
+      onlineError = err instanceof Error ? err.message : 'Proses online gagal.';
+    }
+
+    // --- Hasil online, atau cadangan offline ---
+    if (generated) {
+      setFinalAssets([generated]);
+      setVideoSourceImageUrl(generated.storage_url);
+      setStatusLog('Selesai. Geser slider untuk membandingkan sebelum dan sesudah.');
+    } else if (referencePreview) {
+      try {
+        setStatusLog(
+          onlineError
+            ? 'Proses online gagal. Menjalankan edit offline...'
+            : 'Server tidak mengembalikan gambar. Menjalankan edit offline...'
+        );
+        const off = await applyOfflinePhotoSkills(referencePreview, activePrompt);
+        const offAsset: StudioAsset = {
+          asset_type: 'image',
+          storage_url: off.dataUrl,
+          aspect_ratio: aspectRatio,
+          label: `Hasil offline: ${off.appliedEffects.join(', ')}`,
+        };
+        setFinalAssets([offAsset]);
+        setVideoSourceImageUrl(off.dataUrl);
+        const skippedNote = off.skipped.length
+          ? ` Butuh AI online (belum diterapkan): ${off.skipped.join(', ')}.`
+          : '';
+        setVisualNote(`Diedit offline: ${off.appliedEffects.join(', ')}.${skippedNote}`);
+        setStatusLog('Selesai (offline).');
+        if (onlineError) setErrorMsg(`Catatan: ${onlineError}`);
+      } catch (offErr) {
+        setErrorMsg(offErr instanceof Error ? offErr.message : 'Mode offline gagal.');
+        setStatusLog('Eksekusi terhenti.');
+      }
+    } else {
+      setErrorMsg(onlineError || 'Server tidak mengembalikan gambar. Coba lagi sebentar lagi.');
+      setStatusLog('Eksekusi terhenti.');
+    }
+
+    await fetchHistory();
+    setIsExecuting(false);
+  };
+
+  // ---------- Studio Video ----------
+  const handleRenderVideoOptionA = async () => {
+    const targetImg = videoSourceImageUrl || finalAssets[0]?.storage_url;
+    if (!targetImg) {
+      setErrorMsg('Belum ada foto dari Studio Foto. Proses foto dulu atau unggah foto.');
+      return;
+    }
+    setIsRenderingVideo(true);
+    setErrorMsg(null);
+    setStatusLog('Merender video dari foto...');
+    try {
+      const res = await fetch('/api/render-hyperframes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageUrl: targetImg,
+          title: scriptOutput?.title || prompt.slice(0, 40),
+          hook: scriptOutput?.caption?.split('\n')[0] || '',
+          prompt,
+          motionPrompt: scriptOutput?.visual_prompt || '',
+          duration: 8,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Gagal render video.');
+      setRenderedVideoUrl(data.videoUrl);
+      setStatusLog(`Selesai. ${data.engine}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal render video.');
+      setStatusLog('Render video terhenti.');
+    } finally {
+      setIsRenderingVideo(false);
+    }
+  };
+
+  const handleRenderVideoOptionB = async () => {
+    if (!importedVideoFile) {
+      setErrorMsg('Pilih file video .MP4 terlebih dahulu.');
+      return;
+    }
+    setIsRenderingVideo(true);
+    setErrorMsg(null);
+    setStatusLog('Finishing video dengan overlay...');
+    try {
+      const fileName = `raw_vid_${Date.now()}.mp4`;
+      const { error: upErr } = await supabase.storage.from('trisuma-media').upload(fileName, importedVideoFile);
+      if (upErr) throw new Error(`Gagal unggah video: ${upErr.message}`);
+      const { data: pubData } = supabase.storage.from('trisuma-media').getPublicUrl(fileName);
+      const res = await fetch('/api/render-hyperframes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          importedVideoUrl: pubData.publicUrl,
+          title: scriptOutput?.title || 'Trisuma Studio',
+          hook: scriptOutput?.caption?.split('\n')[0] || '',
+          duration: 6,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Gagal finishing video.');
+      setRenderedVideoUrl(data.videoUrl);
+      setStatusLog(`Selesai. ${data.engine}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal finishing video.');
+      setStatusLog('Finishing video terhenti.');
+    } finally {
+      setIsRenderingVideo(false);
+    }
+  };
+
+  // Render resep JSON belum punya endpoint di server.
+  const handleRenderRecipeVideo = async (recipeId: string) => {
+    setErrorMsg(
+      `Resep ${recipeId} berhasil dimuat, tetapi render resep belum terhubung ke server. Endpoint-nya perlu dibuat dulu.`
+    );
+  };
+
+  const resultAsset = finalAssets[0] ?? null;
+
+  const errorBox = errorMsg && (
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2.5 text-xs text-ink"
+    >
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+      <span className="flex-1">{errorMsg}</span>
+      <button type="button" onClick={() => setErrorMsg(null)} aria-label="Tutup pesan" className="text-muted hover:text-ink">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-bg pb-28 text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-sm font-semibold text-accent-ink">
+              T
+            </span>
+            <span className="text-sm font-semibold tracking-tight">Trisuma Studio</span>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isLight ? 'Beralih ke tema gelap' : 'Beralih ke tema terang'}
+            className="rounded-lg border border-line p-2 text-muted transition hover:text-ink"
+          >
+            {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          </button>
+        </div>
+      </header>
+
+      {/* ===== Studio Foto ===== */}
+      {activeWorkspace === 'photo' && (
+        <main className="mx-auto max-w-6xl space-y-4 p-4 sm:p-6">
+          <PhotoStudio
+            previewUrl={referencePreview}
+            resultUrl={resultAsset?.storage_url ?? null}
+            prompt={prompt}
+            aspectRatio={aspectRatio}
+            isExecuting={isExecuting}
+            matchedNames={resolved.matchedSkills.map((s) => s.name)}
+            droppedNames={resolved.droppedSkills.map((s) => s.name)}
+            onPromptChange={setPrompt}
+            onAspectRatioChange={setAspectRatio}
+            onFile={handleFile}
+            onExecute={() => void handleExecutePhotoStudio()}
+            onReset={handleReset}
+          />
+
+          {errorBox}
+
+          <p className="text-xs text-muted">{statusLog}</p>
+
+          {resultAsset && (
+            <section className="space-y-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm text-muted">{resultAsset.label || 'Hasil studio'}</span>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={resultAsset.storage_url}
+                    download={`trisuma_${Date.now()}.jpg`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-ink transition hover:bg-raised"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Unduh
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setActiveWorkspace('video')}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink transition hover:opacity-90"
+                  >
+                    <Clapperboard className="h-3.5 w-3.5" /> Jadikan video
+                  </button>
+                </div>
+              </div>
+
+              {visualNote && <p className="rounded-lg bg-raised px-3 py-2 text-xs text-muted">{visualNote}</p>}
+
+              {scriptOutput && (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {scriptOutput.visual_prompt && (
+                    <div className="space-y-2 rounded-xl bg-raised p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium">Prompt gabungan</span>
+                        <button
+                          type="button"
+                          onClick={() => void copyText('vp', scriptOutput.visual_prompt || '')}
+                          className="inline-flex items-center gap-1 text-xs text-accent"
+                        >
+                          {copiedKey === 'vp' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                          {copiedKey === 'vp' ? 'Tersalin' : 'Salin'}
+                        </button>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted">{scriptOutput.visual_prompt}</p>
+                    </div>
+                  )}
+                  {scriptOutput.caption && (
+                    <div className="space-y-2 rounded-xl bg-raised p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium">Caption media sosial</span>
+                        <button
+                          type="button"
+                          onClick={() => void copyText('cap', scriptOutput.caption || '')}
+                          className="inline-flex items-center gap-1 text-xs text-accent"
+                        >
+                          {copiedKey === 'cap' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                          {copiedKey === 'cap' ? 'Tersalin' : 'Salin'}
+                        </button>
+                      </div>
+                      <p className="whitespace-pre-wrap text-xs leading-relaxed text-muted">{scriptOutput.caption}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="space-y-3 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+            <h2 className="text-sm font-medium">Riwayat terbaru</h2>
+            {loadingHistory && <p className="text-xs text-muted">Memuat riwayat...</p>}
+            {!loadingHistory && historyList.length === 0 && (
+              <p className="text-xs text-muted">Belum ada riwayat. Karya yang kamu proses akan muncul di sini.</p>
+            )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {historyList.map((item) => (
+                <div key={String(item.id)} className="flex items-center gap-3 rounded-xl bg-raised p-2.5">
+                  {item.reference_media_url ? (
+                    <img src={item.reference_media_url} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                  ) : (
+                    <div className="h-11 w-11 shrink-0 rounded-lg bg-line" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-medium">{item.title || 'Tanpa judul'}</div>
+                    <div className="text-[11px] text-muted">{item.status || '-'}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (item.prompt) {
+                        setPrompt(item.prompt);
+                        setStatusLog('Prompt dari riwayat dimuat. Klik Jalankan untuk mengulang.');
+                      }
+                    }}
+                    className="text-xs text-accent"
+                  >
+                    Pakai
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void hideHistoryItem(item.id)}
+                    aria-label="Hapus dari riwayat"
+                    className="text-muted hover:text-ink"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* ===== Studio Video ===== */}
+      {activeWorkspace === 'video' && (
+        <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight">Studio Video</h2>
+              <p className="text-sm text-muted">Jadikan hasil foto menjadi video, atau rapikan video gerakan nyata.</p>
+            </div>
+            <div className="flex gap-2">
+              <a
+                href="https://hailuoai.video/"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
+              >
+                Hailuo <ExternalLink className="h-3 w-3" />
+              </a>
+              <a
+                href="https://klingai.com/"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
+              >
+                Kling <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          </div>
+
+          <div className="flex gap-1 rounded-xl border border-line bg-surface p-1">
+            {VIDEO_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setVideoTab(t.id)}
+                className={`flex-1 rounded-lg px-2 py-2 text-xs transition sm:text-sm ${
+                  videoTab === t.id ? 'bg-raised text-ink' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {errorBox}
+
+          {videoTab === 'opsiA' && (
+            <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+              <h3 className="text-sm font-medium">Render dari hasil Studio Foto</h3>
+              {videoSourceImageUrl ? (
+                <img src={videoSourceImageUrl} alt="Sumber video" className="max-h-64 w-full rounded-xl bg-black object-contain" />
+              ) : (
+                <div className="rounded-xl border border-dashed border-line p-8 text-center text-xs text-muted">
+                  Proses foto di Studio Foto lebih dulu untuk menjadikannya sumber video.
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={isRenderingVideo || !videoSourceImageUrl}
+                onClick={() => void handleRenderVideoOptionA()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+              >
+                {isRenderingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />}
+                Render video MP4
+              </button>
+            </section>
+          )}
+
+          {videoTab === 'opsiB' && (
+            <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+              <h3 className="text-sm font-medium">Finishing video gerakan nyata</h3>
+              <p className="text-xs text-muted">
+                Unggah video dari Hailuo atau Kling untuk diberi judul dan teks otomatis.
+              </p>
+              <input
+                type="file"
+                accept="video/mp4,video/*"
+                onChange={(e) => setImportedVideoFile(e.target.files?.[0] || null)}
+                className="block w-full cursor-pointer text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-raised file:px-3 file:py-1.5 file:text-xs file:text-ink"
+              />
+              <button
+                type="button"
+                disabled={isRenderingVideo || !importedVideoFile}
+                onClick={() => void handleRenderVideoOptionB()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+              >
+                {isRenderingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />}
+                Render finishing MP4
+              </button>
+            </section>
+          )}
+
+          {videoTab === 'tokoh' && (
+            <VideoSuperpowersPanel
+              isLight={isLight}
+              subBoxBg="bg-surface border border-line"
+              baseTopic={scriptOutput?.title || prompt.slice(0, 60)}
+              sourceImageUrl={videoSourceImageUrl}
+              isRenderingVideo={isRenderingVideo}
+              onRenderRecipeVideo={handleRenderRecipeVideo}
+            />
+          )}
+
+          {videoTab === 'generator' && <VideoAdGenerator />}
+
+          <p className="text-xs text-muted">{statusLog}</p>
+
+          {renderedVideoUrl && (
+            <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Video siap diunduh</span>
+                <a
+                  href={renderedVideoUrl}
+                  download={`trisuma_video_${Date.now()}.mp4`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink"
+                >
+                  <Download className="h-3.5 w-3.5" /> Unduh MP4
+                </a>
+              </div>
+              <video src={renderedVideoUrl} controls autoPlay loop className="mx-auto max-h-96 w-full rounded-xl bg-black" />
+            </section>
+          )}
+        </main>
+      )}
+
+      {/* ===== Editor ===== */}
+      {activeWorkspace === 'editor' && <ProOfflineEditor isLight={isLight} />}
+
+      <WorkspacePillDock active={activeWorkspace} onChange={setActiveWorkspace} />
+    </div>
+  );
+}

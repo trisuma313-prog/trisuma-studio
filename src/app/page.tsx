@@ -1,4 +1,5 @@
 'use client';
+import StudioDiscoveryHub from '@/components/StudioDiscoveryHub';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ProOfflineEditor from '@/components/ProOfflineEditor';
@@ -479,6 +480,17 @@ export default function TrisumaStudioSuite() {
       {/* ===== Studio Foto (Google Photos + VivaVideo + KineMaster) ===== */}
       {activeWorkspace === 'photo' && (
         <main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+                  <StudioDiscoveryHub
+          onSelectMode={(m) => {
+            setActiveWorkspace(m);
+          }}
+          onSelectPresetPrompt={(p, r) => {
+            if (typeof setPrompt === 'function') setPrompt(p);
+            if (r && typeof setAspectRatio === 'function') setAspectRatio(r);
+            setActiveWorkspace('photo');
+          }}
+        />
+
           <PhotoStudio
             previewUrl={referencePreview}
             resultUrl={resultAsset?.storage_url ?? null}

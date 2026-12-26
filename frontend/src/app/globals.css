@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/* Palet: grafit hangat + satu aksen jade. Gelap adalah bawaan. */
+:root,
+:root[data-theme="dark"] {
+  --bg: #0e1110;
+  --surface: #151918;
+  --raised: #1c2120;
+  --line: #2a3130;
+  --ink: #e9eeec;
+  --muted: #8c9793;
+  --accent: #46d39a;
+  --accent-ink: #04241a;
+  --danger: #f0746b;
+  --warn: #e5b84b;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --raised: #eef1ef;
+  --line: #e0e5e2;
+  --ink: #141917;
+  --muted: #5e6965;
+  --accent: #0e9f6e;
+  --accent-ink: #ffffff;
+  --danger: #d4483f;
+  --warn: #a8761a;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 35%, transparent);
+}
+
+/* Scrollbar tipis */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+@keyframes magic-scan {
+  0% { top: 4%; opacity: 0.4; }
+  50% { top: 94%; opacity: 1; }
+  100% { top: 4%; opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* === Trisuma Studio PRO Visual Upgrade === */
+.studio-ambient {
+  background-image:
+    radial-gradient(600px circle at 12% 8%, rgba(16, 185, 129, 0.12), transparent 45%),
+    radial-gradient(500px circle at 88% 12%, rgba(59, 130, 246, 0.10), transparent 45%),
+    radial-gradient(700px circle at 50% 95%, rgba(139, 92, 246, 0.08), transparent 50%);
+}
+.studio-card-pro {
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset;
+}

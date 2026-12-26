@@ -46,7 +46,7 @@ import {
   type ActiveAudioEngine,
 } from '@/lib/offline-audio-synth';
 import VideoFxAudioPanel from './VideoFxAudioPanel';
-import { applyVideoFxStack, createExportAudioMixer, getScaledDimensions, renderTransitionOverlay, type ExtendedTransition, type ExportResolutionPreset, type LocalAudioTrack, type VideoFxLayer, type SrtCue } from '@/lib/video-fx-audio-engine';
+import { applyVideoFxStack, createExportAudioMixer, getScaledDimensions, renderTransitionOverlay, type ExtendedTransition, type ExportResolutionPreset, type LocalAudioTrack, type VideoFxLayer, type SrtCue, EXTENDED_TRANSITIONS, getAnimatedTextTransform, type AdvancedOverlayAnim } from '@/lib/video-fx-audio-engine';
 
 export type VideoEditorTab =
   | 'templates'
@@ -59,7 +59,7 @@ export type VideoEditorTab =
 export type AspectRatioOption = 'Original' | '16:9' | '9:16' | '1:1' | '2.39:1';
 export type ClipTransition = 'cut' | 'crossfade' | 'zoom' | 'flash' | 'slide';
 export type ClipMotion = 'none' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right';
-export type OverlayAnim = 'none' | 'fade' | 'pop' | 'slide-up';
+export type OverlayAnim = AdvancedOverlayAnim;
 
 export interface TimelineClip {
   id: string;
@@ -225,13 +225,6 @@ const QUICK_TEMPLATES = [
 ];
 
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
-const TRANSITION_OPTIONS: Array<{ key: ClipTransition; label: string }> = [
-  { key: 'cut', label: 'Cut' },
-  { key: 'crossfade', label: 'Fade' },
-  { key: 'zoom', label: 'Zoom' },
-  { key: 'flash', label: 'Flash' },
-  { key: 'slide', label: 'Slide' },
-];
 const MOTION_OPTIONS: Array<{ key: ClipMotion; label: string }> = [
   { key: 'none', label: 'Diam' },
   { key: 'zoom-in', label: 'Zoom In' },
@@ -889,35 +882,23 @@ export default function ProOfflineEditor({
       if (timeSec < ov.startSec || timeSec > ov.endSec) continue;
       const local = timeSec - ov.startSec;
       const dur = Math.max(0.2, ov.endSec - ov.startSec);
-      let alpha = 1;
-      let yOff = 0;
-      let ovScale = 1;
-      if (ov.animation === 'fade') {
-        if (local < 0.35) alpha = local / 0.35;
-        else if (dur - local < 0.35) alpha = (dur - local) / 0.35;
-      } else if (ov.animation === 'pop') {
-        if (local < 0.28) {
-          const p = local / 0.28;
-          ovScale = 0.6 + p * 0.45 - Math.max(0, p - 0.7) * 0.16;
-          alpha = p;
-        }
-      } else if (ov.animation === 'slide-up') {
-        if (local < 0.35) {
-          const p = local / 0.35;
-          yOff = (1 - p) * 28 * scaleRef;
-          alpha = p;
-        }
-      }
+      const animTx = getAnimatedTextTransform({
+        text: ov.text,
+        animation: ov.animation,
+        localSec: local,
+        durSec: dur,
+        scaleRef,
+      });
 
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      ctx.translate(ov.x * w, ov.y * h + yOff);
-      ctx.scale(ovScale, ovScale);
+      ctx.globalAlpha = Math.max(0, Math.min(1, animTx.alpha));
+      ctx.translate(ov.x * w + animTx.jitterX, ov.y * h + animTx.yOff);
+      ctx.scale(animTx.scale, animTx.scale);
       const fs = Math.max(14, Math.round(ov.fontSize * scaleRef));
       ctx.font = `800 ${fs}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const lines = ov.text.split('\n');
+      const lines = animTx.displayText.split('\n');
       const lh = fs * 1.24;
       const maxW = Math.max(...lines.map((ln) => ctx.measureText(ln).width), fs);
       const boxH = lines.length * lh + fs * 0.6;
@@ -928,8 +909,13 @@ export default function ProOfflineEditor({
         drawRoundedRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, fs * 0.35);
         ctx.fill();
       }
-      ctx.shadowColor = 'rgba(0,0,0,0.65)';
-      ctx.shadowBlur = 8 * scaleRef;
+      if (animTx.glow) {
+        ctx.shadowColor = ov.color;
+        ctx.shadowBlur = 18 * scaleRef;
+      } else {
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = 8 * scaleRef;
+      }
       ctx.fillStyle = ov.color;
       const topY = -((lines.length - 1) * lh) / 2;
       for (let i = 0; i < lines.length; i++) {
@@ -1947,16 +1933,17 @@ export default function ProOfflineEditor({
                 {/* Transisi & Gerak */}
                 <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
                   <div className="text-[11px] font-semibold text-zinc-300">Transisi Masuk</div>
-                  <div className="grid grid-cols-5 gap-1">
-                    {TRANSITION_OPTIONS.map((tr) => (
+                  <div className="grid grid-cols-4 gap-1">
+                    {EXTENDED_TRANSITIONS.map((tr) => (
                       <button
                         key={tr.key}
                         type="button"
+                        title={`${tr.category}: ${tr.label}`}
                         onClick={() => updateSelectedClip({ transition: tr.key })}
-                        className={`rounded border py-1 text-[10px] font-semibold ${
+                        className={`truncate rounded border px-1 py-1 text-[10px] font-semibold ${
                           (selectedClip.transition ?? 'cut') === tr.key
                             ? 'border-cyan-400 bg-cyan-400/20 text-cyan-200'
-                            : 'border-white/10 bg-white/5 text-zinc-300'
+                            : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
                         }`}
                       >
                         {tr.label}
@@ -2221,7 +2208,7 @@ export default function ProOfflineEditor({
                           </label>
                         </div>
                         <div className="grid grid-cols-4 gap-1">
-                          {(['none', 'fade', 'pop', 'slide-up'] as OverlayAnim[]).map((an) => (
+                          {(['none', 'fade', 'pop', 'slide-up', 'typewriter', 'bounce', 'neon', 'glitch', 'zoom-in'] as OverlayAnim[]).map((an) => (
                             <button
                               key={an}
                               type="button"

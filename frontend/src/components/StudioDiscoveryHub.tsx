@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Wand2,
   Film,
@@ -177,8 +177,17 @@ export default function StudioDiscoveryHub({
     );
   }, [activeBackdropId]);
 
+  useEffect(() => {
+    return () => {
+      if (customBgUrl && customBgUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(customBgUrl);
+      }
+    };
+  }, [customBgUrl]);
+
   const handleUploadBg = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setCustomBgUrl(URL.createObjectURL(file));
     setBgFitMode('blur-fill');

@@ -542,6 +542,18 @@ setKeyInput(getCustomGeminiKey());
             <span className="hidden rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold tracking-wider text-amber-300 sm:inline-flex">
               DIRECTOR EDITION
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                setKeyInput(getCustomGeminiKey());
+                setShowKeyModal(true);
+              }}
+              title="Kelola Gemini API Key (BYOK)"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold tracking-wider text-white/90 transition hover:border-amber-400/50 hover:bg-amber-500/20 hover:text-amber-200"
+            >
+              <KeyRound className="h-3 w-3 text-amber-300" />
+              <span>API Key</span>
+            </button>
             
           </div>
         </div>

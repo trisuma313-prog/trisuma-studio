@@ -12,6 +12,7 @@ import {
   Repeat,
   FileText,
   Download,
+  ImagePlus,
 } from 'lucide-react';
 import {
   FX_CATALOG,
@@ -27,6 +28,7 @@ import {
   type ExportResolutionPreset,
   type VoiceRecorderSession,
   type SrtCue,
+  type ImageOverlayLayer,
 } from '@/lib/video-fx-audio-engine';
 
 interface VideoFxAudioPanelProps {
@@ -41,6 +43,8 @@ interface VideoFxAudioPanelProps {
   onResolutionChange: (next: ExportResolutionPreset) => void;
   onImportSrt?: (cues: SrtCue[]) => void;
   srtCuesForExport?: SrtCue[];
+  imageOverlays?: ImageOverlayLayer[];
+  onImageOverlaysChange?: (next: ImageOverlayLayer[]) => void;
 }
 
 export default function VideoFxAudioPanel({
@@ -55,9 +59,12 @@ export default function VideoFxAudioPanel({
   onResolutionChange,
   onImportSrt,
   srtCuesForExport = [],
+  imageOverlays = [],
+  onImageOverlaysChange,
 }: VideoFxAudioPanelProps) {
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const srtInputRef = useRef<HTMLInputElement | null>(null);
+  const imgOverlayInputRef = useRef<HTMLInputElement | null>(null);
   const recorderRef = useRef<VoiceRecorderSession | null>(null);
 
   const [isRecording, setIsRecording] = useState(false);
@@ -179,6 +186,42 @@ export default function VideoFxAudioPanel({
     setStatusMsg(`${cues.length} baris subtitle SRT diimpor.`);
   };
 
+
+  const handleUploadImageOverlay = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0 || !onImageOverlaysChange) return;
+    const safeEnd = Math.max(1, Number(totalDurationSec.toFixed(1)));
+    const added: ImageOverlayLayer[] = files.map((file, idx) => ({
+      id: `pip-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      name: file.name,
+      url: URL.createObjectURL(file),
+      startSec: 0,
+      endSec: safeEnd,
+      x: 0.78,
+      y: 0.2,
+      scale: 0.55,
+      opacity: 100,
+      rotate: 0,
+    }));
+    onImageOverlaysChange([...imageOverlays, ...added]);
+    setStatusMsg(`${added.length} stiker/logo PiP ditambahkan.`);
+  };
+
+  const updateImageOverlay = (id: string, patch: Partial<ImageOverlayLayer>) => {
+    if (!onImageOverlaysChange) return;
+    onImageOverlaysChange(imageOverlays.map((ov) => (ov.id === id ? { ...ov, ...patch } : ov)));
+  };
+
+  const removeImageOverlay = (ov: ImageOverlayLayer) => {
+    if (!onImageOverlaysChange) return;
+    try {
+      if (ov.url.startsWith('blob:')) URL.revokeObjectURL(ov.url);
+    } catch {
+      // ignore
+    }
+    onImageOverlaysChange(imageOverlays.filter((item) => item.id !== ov.id));
+  };
   const handleDownloadSrt = () => {
     const content = formatSrt(srtCuesForExport);
     if (!content) {
@@ -397,6 +440,88 @@ export default function VideoFxAudioPanel({
           </div>
         )}
       </div>
+
+      {/* BARIS 2B: Stiker / Logo / PiP Gambar */}
+      {onImageOverlaysChange && (
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-fuchsia-300">
+              <ImagePlus className="h-3.5 w-3.5" />
+              Stiker / Logo / PiP ({imageOverlays.length})
+            </span>
+            <input
+              ref={imgOverlayInputRef}
+              type="file"
+              accept="image/*,.png,.webp,.jpg,.jpeg"
+              multiple
+              onChange={handleUploadImageOverlay}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => imgOverlayInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 font-medium hover:bg-white/20"
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              Upload Stiker / Logo
+            </button>
+          </div>
+          {imageOverlays.length > 0 && (
+            <div className="space-y-2">
+              {imageOverlays.map((ov) => (
+                <div key={ov.id} className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <img src={ov.url} alt={ov.name} className="h-7 w-7 shrink-0 rounded bg-black/40 object-contain" />
+                      <span className="truncate font-medium">{ov.name}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeImageOverlay(ov)}
+                      title="Hapus stiker"
+                      className="rounded p-1 text-red-300 hover:bg-red-500/20"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[10px] text-white/70 sm:grid-cols-3">
+                    <label className="space-y-0.5">
+                      <span>X {Math.round(ov.x * 100)}%</span>
+                      <input type="range" min={0} max={100} value={Math.round(ov.x * 100)} onChange={(e) => updateImageOverlay(ov.id, { x: Number(e.target.value) / 100 })} className="w-full accent-fuchsia-400" />
+                    </label>
+                    <label className="space-y-0.5">
+                      <span>Y {Math.round(ov.y * 100)}%</span>
+                      <input type="range" min={0} max={100} value={Math.round(ov.y * 100)} onChange={(e) => updateImageOverlay(ov.id, { y: Number(e.target.value) / 100 })} className="w-full accent-fuchsia-400" />
+                    </label>
+                    <label className="space-y-0.5">
+                      <span>Ukuran {Math.round(ov.scale * 100)}%</span>
+                      <input type="range" min={10} max={200} value={Math.round(ov.scale * 100)} onChange={(e) => updateImageOverlay(ov.id, { scale: Number(e.target.value) / 100 })} className="w-full accent-fuchsia-400" />
+                    </label>
+                    <label className="space-y-0.5">
+                      <span>Opacity {ov.opacity}%</span>
+                      <input type="range" min={10} max={100} value={ov.opacity} onChange={(e) => updateImageOverlay(ov.id, { opacity: Number(e.target.value) })} className="w-full accent-fuchsia-400" />
+                    </label>
+                    <label className="space-y-0.5">
+                      <span>Rotasi {ov.rotate}°</span>
+                      <input type="range" min={-180} max={180} value={ov.rotate} onChange={(e) => updateImageOverlay(ov.id, { rotate: Number(e.target.value) })} className="w-full accent-fuchsia-400" />
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      <label className="space-y-0.5">
+                        <span>Mulai</span>
+                        <input type="number" min={0} max={Math.max(0.5, totalDurationSec)} step={0.1} value={ov.startSec} onChange={(e) => updateImageOverlay(ov.id, { startSec: Math.max(0, Number(e.target.value) || 0) })} className="w-full rounded border border-white/15 bg-black/50 px-1 py-0.5 text-[10px] text-white" />
+                      </label>
+                      <label className="space-y-0.5">
+                        <span>Akhir</span>
+                        <input type="number" min={0.1} max={Math.max(1, totalDurationSec)} step={0.1} value={ov.endSec} onChange={(e) => updateImageOverlay(ov.id, { endSec: Math.max(ov.startSec + 0.1, Number(e.target.value) || 0.5) })} className="w-full rounded border border-white/15 bg-black/50 px-1 py-0.5 text-[10px] text-white" />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* BARIS 3: 16 Transisi + Resolusi + SRT */}
       <div className="grid gap-3 border-t border-white/10 pt-3 sm:grid-cols-2">

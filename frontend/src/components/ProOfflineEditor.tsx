@@ -46,7 +46,7 @@ import {
   type ActiveAudioEngine,
 } from '@/lib/offline-audio-synth';
 import VideoFxAudioPanel from './VideoFxAudioPanel';
-import { applyVideoFxStack, createExportAudioMixer, getScaledDimensions, renderTransitionOverlay, type ExtendedTransition, type ExportResolutionPreset, type LocalAudioTrack, type VideoFxLayer, type SrtCue, EXTENDED_TRANSITIONS, getAnimatedTextTransform, type AdvancedOverlayAnim } from '@/lib/video-fx-audio-engine';
+import { applyVideoFxStack, createExportAudioMixer, getScaledDimensions, renderTransitionOverlay, type ExtendedTransition, type ExportResolutionPreset, type LocalAudioTrack, type VideoFxLayer, type SrtCue, EXTENDED_TRANSITIONS, getAnimatedTextTransform, type AdvancedOverlayAnim, type ImageOverlayLayer } from '@/lib/video-fx-audio-engine';
 
 export type VideoEditorTab =
   | 'templates'
@@ -356,13 +356,32 @@ export default function ProOfflineEditor({
   const audioRef = useRef<ActiveAudioEngine | null>(null);
   const [localAudioTracks, setLocalAudioTracks] = useState<LocalAudioTrack[]>([]);
   const [fxLayers, setFxLayers] = useState<VideoFxLayer[]>([]);
+  const [imageOverlays, setImageOverlays] = useState<ImageOverlayLayer[]>([]);
   const [selectedTransition, setSelectedTransition] = useState<ExtendedTransition>('crossfade');
   const [resolutionPreset, setResolutionPreset] = useState<ExportResolutionPreset>('720p');
   const fxLayersRef = useRef<VideoFxLayer[]>(fxLayers);
+  const imageOverlaysRef = useRef<ImageOverlayLayer[]>(imageOverlays);
+  const overlayImgCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const localAudioTracksRef = useRef<LocalAudioTrack[]>(localAudioTracks);
   const resolutionPresetRef = useRef<ExportResolutionPreset>(resolutionPreset);
   const localAudioElsRef = useRef<Record<string, HTMLAudioElement>>({});
   useEffect(() => { fxLayersRef.current = fxLayers; }, [fxLayers]);
+  useEffect(() => {
+    imageOverlaysRef.current = imageOverlays;
+    const cache = overlayImgCacheRef.current;
+    const keep = new Set(imageOverlays.map((ov) => ov.id));
+    for (const id of Object.keys(cache)) {
+      if (!keep.has(id)) delete cache[id];
+    }
+    for (const ov of imageOverlays) {
+      if (!cache[ov.id] || cache[ov.id].src !== ov.url) {
+        const img = new window.Image();
+        img.onload = () => setMediaTick((n) => n + 1);
+        img.src = ov.url;
+        cache[ov.id] = img;
+      }
+    }
+  }, [imageOverlays]);
   useEffect(() => { localAudioTracksRef.current = localAudioTracks; }, [localAudioTracks]);
   useEffect(() => { resolutionPresetRef.current = resolutionPreset; }, [resolutionPreset]);
   const musicVolumeRef = useRef(75);
@@ -873,6 +892,23 @@ export default function ProOfflineEditor({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(st.creditsClosing.trim().toUpperCase(), w / 2, h * 0.5);
+      ctx.restore();
+    }
+
+    // Timed Image / Sticker / Logo Overlays (PiP)
+    for (const imgOv of imageOverlaysRef.current) {
+      if (timeSec < imgOv.startSec || timeSec > imgOv.endSec) continue;
+      const el = overlayImgCacheRef.current[imgOv.id];
+      if (!el || !el.complete || el.naturalWidth <= 0) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, imgOv.opacity / 100));
+      ctx.translate(imgOv.x * w, imgOv.y * h);
+      ctx.rotate((imgOv.rotate * Math.PI) / 180);
+      const maxBox = Math.min(w, h) * 0.35 * Math.max(0.1, imgOv.scale);
+      const ratio = el.naturalWidth / el.naturalHeight;
+      const dw = ratio >= 1 ? maxBox : maxBox * ratio;
+      const dh = ratio >= 1 ? maxBox / ratio : maxBox;
+      ctx.drawImage(el, -dw / 2, -dh / 2, dw, dh);
       ctx.restore();
     }
 
@@ -2569,7 +2605,9 @@ export default function ProOfflineEditor({
           audioTracks={localAudioTracks}
           onAudioTracksChange={setLocalAudioTracks}
           fxLayers={fxLayers}
-          onFxLayersChange={setFxLayers}
+          onFxLayersChange={(next) => { setFxLayers(next); setMediaTick((n) => n + 1); }}
+          imageOverlays={imageOverlays}
+          onImageOverlaysChange={(next) => { setImageOverlays(next); setMediaTick((n) => n + 1); }}
           selectedTransition={selectedTransition}
           onTransitionChange={(next) => {
             setSelectedTransition(next);

@@ -13,17 +13,14 @@ import VideoAdGenerator from '@/components/VideoAdGenerator';
 import VideoSuperpowersPanel from '@/components/VideoSuperpowersPanel';
 import PhotoStudio from '@/components/PhotoStudio';
 import CollageStudio from '@/components/CollageStudio';
+import ByokKeyModal from '@/components/ByokKeyModal';
 import { TrisumaLogo } from '@/components/TrisumaLogo';
 import { applyOfflinePhotoSkills } from '@/lib/offline-photo-engine';
 import { resolveStackedSkills } from '@/lib/skill-registry';
 import { supabase } from '@/lib/supabase';
 import {
   consumeOnlineQuota,
-  DAILY_ONLINE_LIMIT,
   getCustomGeminiKey,
-  setCustomGeminiKey,
-  clearCustomGeminiKey,
-  hasCustomGeminiKey,
 } from '@/lib/studio-quota';
 import {
   Loader2,
@@ -140,7 +137,6 @@ export default function TrisumaStudioSuite() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
 const [showKeyModal, setShowKeyModal] = useState(false);
-const [keyInput, setKeyInput] = useState('');
 
   // Riwayat (hanya ditampilkan di dalam room editing, TIDAK di Beranda)
   const [historyList, setHistoryList] = useState<HistoryItem[]>([]);
@@ -170,7 +166,6 @@ const [keyInput, setKeyInput] = useState('');
     const current = document.documentElement.dataset.theme;
     if (current === 'light' || current === 'dark') setTheme(current);
     void fetchHistory();
-setKeyInput(getCustomGeminiKey());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -544,10 +539,7 @@ setKeyInput(getCustomGeminiKey());
             </span>
             <button
               type="button"
-              onClick={() => {
-                setKeyInput(getCustomGeminiKey());
-                setShowKeyModal(true);
-              }}
+              onClick={() => setShowKeyModal(true)}
               title="Kelola Gemini API Key (BYOK)"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10px] font-semibold tracking-wider text-white/90 transition hover:border-amber-400/50 hover:bg-amber-500/20 hover:text-amber-200"
             >
@@ -558,56 +550,7 @@ setKeyInput(getCustomGeminiKey());
           </div>
         </div>
       </header>
-      {showKeyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md space-y-3 rounded-3xl border border-line bg-surface p-5 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-bold text-ink">
-                <KeyRound className="h-4 w-4 text-amber-500" />
-                <span>Pakai Gemini API Key Sendiri (BYOK)</span>
-              </div>
-              <button type="button" onClick={() => setShowKeyModal(false)} className="text-muted hover:text-ink">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-xs leading-relaxed text-muted">
-              Key disimpan aman hanya di browser perangkatmu sendiri (localStorage). Saat aktif, kamu bebas memakai AI online tanpa batas kuota harian {DAILY_ONLINE_LIMIT}/3.
-            </p>
-            <input
-              type="password"
-              value={keyInput}
-              onChange={(e) => setKeyInput(e.target.value)}
-              placeholder="Tempel AIzaSy..."
-              className="w-full rounded-xl border border-line bg-raised px-3 py-2 text-xs text-ink focus:border-amber-400 focus:outline-none"
-            />
-            <div className="flex items-center justify-end gap-2 pt-1">
-              {hasCustomGeminiKey() && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearCustomGeminiKey();
-                    setKeyInput('');
-                    setShowKeyModal(false);
-                  }}
-                  className="rounded-xl border border-danger/40 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/10"
-                >
-                  Hapus Key
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setCustomGeminiKey(keyInput);
-                  setShowKeyModal(false);
-                }}
-                className="rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
-              >
-                Simpan Key
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {showKeyModal && <ByokKeyModal onClose={() => setShowKeyModal(false)} />}
 
       {/* ===== 1. BERANDA: MINIMALIS, EKSKLUSIF, NOL BOCORAN FITUR ===== */}
       {showHub && (

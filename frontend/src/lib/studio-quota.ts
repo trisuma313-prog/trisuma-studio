@@ -138,3 +138,73 @@ export function resetQuotaForDev(): void {
     // abaikan
   }
 }
+
+export type ExtraByokProvider = 'hf' | 'replicate' | 'fal';
+
+const EXTRA_KEY_STORAGE: Record<ExtraByokProvider, string> = {
+  hf: 'trisuma_custom_hf_token_v1',
+  replicate: 'trisuma_custom_replicate_token_v1',
+  fal: 'trisuma_custom_fal_key_v1',
+};
+
+export interface ByokKeys {
+  gemini: string;
+  hf: string;
+  replicate: string;
+  fal: string;
+}
+
+export function getCustomProviderKey(provider: ExtraByokProvider): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (localStorage.getItem(EXTRA_KEY_STORAGE[provider]) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setCustomProviderKey(provider: ExtraByokProvider, key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const cleaned = key.trim();
+    if (cleaned) {
+      localStorage.setItem(EXTRA_KEY_STORAGE[provider], cleaned);
+    } else {
+      localStorage.removeItem(EXTRA_KEY_STORAGE[provider]);
+    }
+  } catch {
+    // abaikan jika storage dibatasi browser
+  }
+}
+
+export function getAllByokKeys(): ByokKeys {
+  return {
+    gemini: getCustomGeminiKey(),
+    hf: getCustomProviderKey('hf'),
+    replicate: getCustomProviderKey('replicate'),
+    fal: getCustomProviderKey('fal'),
+  };
+}
+
+export function setAllByokKeys(keys: Partial<ByokKeys>): void {
+  if (typeof keys.gemini === 'string') setCustomGeminiKey(keys.gemini);
+  if (typeof keys.hf === 'string') setCustomProviderKey('hf', keys.hf);
+  if (typeof keys.replicate === 'string') setCustomProviderKey('replicate', keys.replicate);
+  if (typeof keys.fal === 'string') setCustomProviderKey('fal', keys.fal);
+}
+
+export function clearAllByokKeys(): void {
+  clearCustomGeminiKey();
+  setCustomProviderKey('hf', '');
+  setCustomProviderKey('replicate', '');
+  setCustomProviderKey('fal', '');
+}
+
+export function hasAnyByokKey(): boolean {
+  return (
+    hasCustomGeminiKey() ||
+    getCustomProviderKey('hf').length >= 10 ||
+    getCustomProviderKey('replicate').length >= 10 ||
+    getCustomProviderKey('fal').length >= 10
+  );
+}

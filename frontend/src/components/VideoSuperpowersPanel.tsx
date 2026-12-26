@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Copy, Check, Clapperboard, Loader2, Sparkles, Code2, Mic, UserCheck, Wand2, Download } from 'lucide-react';
 import { buildSuperpowerMotionPrompt, buildAvatarPresenterScript } from '@/lib/photo-skills';
-import { getCustomGeminiKey } from '@/lib/studio-quota';
+import { getAllByokKeys } from '@/lib/studio-quota';
 
 interface VideoSuperpowersPanelProps {
   isLight: boolean;
@@ -57,9 +57,12 @@ export default function VideoSuperpowersPanel({
     setIsGeneratingScript(true);
     setActorStatus('Gemini Vision sedang menganalisis tokoh di foto & menyusun naskah...');
     try {
-      const customKey = getCustomGeminiKey();
+      const byok = getAllByokKeys();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (customKey) headers['x-gemini-api-key'] = customKey;
+      if (byok.gemini) headers['x-gemini-api-key'] = byok.gemini;
+      if (byok.hf) headers['x-hf-token'] = byok.hf;
+      if (byok.replicate) headers['x-replicate-token'] = byok.replicate;
+      if (byok.fal) headers['x-fal-key'] = byok.fal;
       const res = await fetch('/api/animate-character', {
         method: 'POST',
         headers,
@@ -106,9 +109,12 @@ export default function VideoSuperpowersPanel({
     setActorVideoUrl(null);
     setActorStatus('Merender gerakan figur multi-pose + sulih suara + subtitel (sekitar 20-40 detik)...');
     try {
-      const customKey = getCustomGeminiKey();
+      const byok = getAllByokKeys();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (customKey) headers['x-gemini-api-key'] = customKey;
+      if (byok.gemini) headers['x-gemini-api-key'] = byok.gemini;
+      if (byok.hf) headers['x-hf-token'] = byok.hf;
+      if (byok.replicate) headers['x-replicate-token'] = byok.replicate;
+      if (byok.fal) headers['x-fal-key'] = byok.fal;
       const res = await fetch('/api/animate-character', {
         method: 'POST',
         headers,

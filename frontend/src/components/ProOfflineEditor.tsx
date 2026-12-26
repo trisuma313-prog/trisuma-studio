@@ -46,7 +46,7 @@ import {
   type ActiveAudioEngine,
 } from '@/lib/offline-audio-synth';
 import VideoFxAudioPanel from './VideoFxAudioPanel';
-import { applyVideoFxStack, getScaledDimensions, type ExtendedTransition, type ExportResolutionPreset, type LocalAudioTrack, type VideoFxLayer, type SrtCue } from '@/lib/video-fx-audio-engine';
+import { applyVideoFxStack, createExportAudioMixer, getScaledDimensions, renderTransitionOverlay, type ExtendedTransition, type ExportResolutionPreset, type LocalAudioTrack, type VideoFxLayer, type SrtCue } from '@/lib/video-fx-audio-engine';
 
 export type VideoEditorTab =
   | 'templates'
@@ -73,7 +73,7 @@ export interface TimelineClip {
   muted?: boolean;
   flipX?: boolean;
   rotate?: number;
-  transition?: ClipTransition;
+  transition?: ExtendedTransition;
   motion?: ClipMotion;
   fadeIn?: boolean;
   fadeOut?: boolean;
@@ -366,8 +366,12 @@ export default function ProOfflineEditor({
   const [selectedTransition, setSelectedTransition] = useState<ExtendedTransition>('crossfade');
   const [resolutionPreset, setResolutionPreset] = useState<ExportResolutionPreset>('720p');
   const fxLayersRef = useRef<VideoFxLayer[]>(fxLayers);
+  const localAudioTracksRef = useRef<LocalAudioTrack[]>(localAudioTracks);
+  const resolutionPresetRef = useRef<ExportResolutionPreset>(resolutionPreset);
+  const localAudioElsRef = useRef<Record<string, HTMLAudioElement>>({});
   useEffect(() => { fxLayersRef.current = fxLayers; }, [fxLayers]);
-  void getScaledDimensions;
+  useEffect(() => { localAudioTracksRef.current = localAudioTracks; }, [localAudioTracks]);
+  useEffect(() => { resolutionPresetRef.current = resolutionPreset; }, [resolutionPreset]);
   const musicVolumeRef = useRef(75);
   const musicMutedRef = useRef(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -690,7 +694,10 @@ export default function ProOfflineEditor({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const st = stateRef.current;
-    const dim = ASPECT_CONFIG[st.aspectRatio] ?? ASPECT_CONFIG['9:16'];
+    const baseDim = ASPECT_CONFIG[st.aspectRatio] ?? ASPECT_CONFIG['9:16'];
+    const dim = forExport
+      ? getScaledDimensions(baseDim.w, baseDim.h, resolutionPresetRef.current)
+      : baseDim;
     if (canvas.width !== dim.w || canvas.height !== dim.h) {
       canvas.width = dim.w;
       canvas.height = dim.h;
@@ -730,11 +737,15 @@ export default function ProOfflineEditor({
         motionProg: number,
         alpha: number,
         extraScale = 1,
-        extraTx = 0
+        extraTx = 0,
+        extraTy = 0,
+        extraRotDeg = 0,
+        extraBlurPx = 0
       ) => {
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-        ctx.filter = filterCss;
+        const blurStr = extraBlurPx > 0.2 ? `blur(${extraBlurPx.toFixed(1)}px)` : '';
+        ctx.filter = !filterCss || filterCss === 'none' ? (blurStr || 'none') : (blurStr ? `${filterCss} ${blurStr}` : filterCss);
 
         let mScale = extraScale;
         let mTx = extraTx;
@@ -749,8 +760,8 @@ export default function ProOfflineEditor({
           mTx += (motionProg - 0.5) * w * 0.08;
         }
 
-        ctx.translate(w / 2 + mTx, h / 2);
-        ctx.rotate(((c.rotate ?? 0) * Math.PI) / 180);
+        ctx.translate(w / 2 + mTx, h / 2 + extraTy);
+        ctx.rotate((((c.rotate ?? 0) + extraRotDeg) * Math.PI) / 180);
         ctx.scale((c.flipX ? -1 : 1) * mScale, mScale);
 
         const imgEl = imgCacheRef.current[c.id];
@@ -783,22 +794,17 @@ export default function ProOfflineEditor({
       // Handle transition from previous clip
       if (inTransition && segs[activeIdx - 1]) {
         const prevClip = segs[activeIdx - 1].clip;
-        if (clip.transition === 'crossfade') {
-          drawClipContent(prevClip, 1, 1);
-          drawClipContent(clip, prog, tNorm);
-        } else if (clip.transition === 'zoom') {
-          drawClipContent(prevClip, 1, 1 - tNorm, 1 + tNorm * 0.15);
-          drawClipContent(clip, prog, tNorm, 1.24 - tNorm * 0.24);
-        } else if (clip.transition === 'slide') {
-          drawClipContent(prevClip, 1, 1, 1, -w * tNorm);
-          drawClipContent(clip, prog, 1, 1, w * (1 - tNorm));
-        } else if (clip.transition === 'flash') {
-          drawClipContent(clip, prog, 1);
-          ctx.fillStyle = `rgba(255,255,255,${Math.max(0, 1 - tNorm * 1.4) * 0.85})`;
-          ctx.fillRect(0, 0, w, h);
-        } else {
-          drawClipContent(clip, prog, 1);
-        }
+        renderTransitionOverlay({
+          ctx,
+          w,
+          h,
+          transition: (clip.transition ?? 'cut') as ExtendedTransition,
+          tNorm,
+          drawPrev: (alpha, scale = 1, tx = 0, ty = 0, rotDeg = 0, blurPx = 0) =>
+            drawClipContent(prevClip, 1, alpha, scale, tx, ty, rotDeg, blurPx),
+          drawCurr: (alpha, scale = 1, tx = 0, ty = 0, rotDeg = 0, blurPx = 0) =>
+            drawClipContent(clip, prog, alpha, scale, tx, ty, rotDeg, blurPx),
+        });
       } else {
         drawClipContent(clip, prog, 1);
       }
@@ -1059,6 +1065,86 @@ export default function ProOfflineEditor({
     audioRef.current?.setMuted(musicMuted);
   }, [musicVolume, musicMuted]);
 
+  // Sinkron pool HTMLAudioElement untuk live preview Audio Lokal & Voiceover
+  useEffect(() => {
+    const map = localAudioElsRef.current;
+    const keepIds = new Set(localAudioTracks.map((t) => t.id));
+    for (const id of Object.keys(map)) {
+      if (!keepIds.has(id)) {
+        try {
+          map[id].pause();
+          map[id].src = '';
+        } catch {
+          // ignore
+        }
+        delete map[id];
+      }
+    }
+    for (const tr of localAudioTracks) {
+      if (!map[tr.id]) {
+        const el = new Audio(tr.url);
+        el.preload = 'auto';
+        map[tr.id] = el;
+      }
+      const el = map[tr.id];
+      el.muted = tr.muted;
+      el.loop = tr.loop;
+    }
+  }, [localAudioTracks]);
+
+  useEffect(() => {
+    const els = localAudioElsRef.current;
+    return () => {
+      for (const el of Object.values(els)) {
+        try {
+          el.pause();
+          el.src = '';
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = localAudioElsRef.current;
+    const shouldPlay = isPlaying && !isExporting;
+    for (const tr of localAudioTracks) {
+      const el = map[tr.id];
+      if (!el) continue;
+      const playLen = Math.max(0.1, tr.trimEnd - tr.trimStart);
+      const relTime = currentTime - tr.startSec;
+      const inRange = relTime >= 0 && (tr.loop || relTime < playLen);
+      if (shouldPlay && !tr.muted && inRange) {
+        const targetPos = tr.loop
+          ? tr.trimStart + (relTime % playLen)
+          : tr.trimStart + relTime;
+        const clampedPos = Math.max(0, Math.min(Math.max(0, tr.durationSec - 0.05), targetPos));
+        if (el.paused || Math.abs(el.currentTime - clampedPos) > 0.4) {
+          try {
+            el.currentTime = clampedPos;
+          } catch {
+            // metadata belum siap
+          }
+        }
+        let env = 1;
+        if (tr.fadeIn > 0 && relTime < tr.fadeIn) {
+          env = Math.min(env, Math.max(0, relTime / tr.fadeIn));
+        }
+        if (!tr.loop && tr.fadeOut > 0 && playLen - relTime < tr.fadeOut) {
+          env = Math.min(env, Math.max(0, (playLen - relTime) / tr.fadeOut));
+        }
+        el.volume = Math.max(0, Math.min(1, (tr.volume / 100) * env));
+        el.muted = false;
+        if (el.paused) {
+          void el.play().catch(() => {});
+        }
+      } else if (!el.paused) {
+        el.pause();
+      }
+    }
+  }, [currentTime, isPlaying, isExporting, localAudioTracks]);
+
   // Clip actions
   const updateSelectedClip = (patch: Partial<TimelineClip>) => {
     if (!selectedClip) return;
@@ -1284,22 +1370,42 @@ export default function ProOfflineEditor({
     ];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
 
+    const dur = stateRef.current.totalDuration;
+    setCurrentTime(0);
+    syncVideosAt(0, true);
+    renderFrameAt(0, true);
+
     const canvasStream = canvas.captureStream(30);
-    const audioEngine = startProceduralSoundtrack(soundtrack, musicVolume, musicMuted, true);
+    const mixer = await createExportAudioMixer({
+      videoElements: Object.values(vidCacheRef.current),
+      localTracks: localAudioTracksRef.current,
+      soundtrackId: soundtrack,
+      synthVolumePct: musicVolumeRef.current,
+      synthMuted: musicMutedRef.current,
+      totalDurationSec: dur,
+    });
     const tracks = [...canvasStream.getVideoTracks()];
-    if (audioEngine?.stream) {
-      tracks.push(...audioEngine.stream.getAudioTracks());
+    if (mixer.stream) {
+      tracks.push(...mixer.stream.getAudioTracks());
     }
     const combinedStream = new MediaStream(tracks);
+
+    const videoBitsPerSecond =
+      resolutionPresetRef.current === '480p'
+        ? 2500000
+        : resolutionPresetRef.current === '1080p'
+        ? 8000000
+        : 4500000;
 
     const chunks: Blob[] = [];
     let recorder: MediaRecorder;
     try {
       recorder = mimeType
-        ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 4500000 })
+        ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond })
         : new MediaRecorder(combinedStream);
     } catch (err) {
-      audioEngine?.stop();
+      mixer.stop();
+      for (const tr of canvasStream.getTracks()) tr.stop();
       setIsExporting(false);
       setExportError(err instanceof Error ? err.message : 'Gagal memulai MediaRecorder.');
       return;
@@ -1314,10 +1420,6 @@ export default function ProOfflineEditor({
       recorder.onstop = () => resolve();
     });
 
-    const dur = stateRef.current.totalDuration;
-    setCurrentTime(0);
-    syncVideosAt(0, true);
-    renderFrameAt(0, true);
     recorder.start(250);
 
     const startWall = performance.now();
@@ -1344,8 +1446,9 @@ export default function ProOfflineEditor({
 
     syncVideosAt(0, false);
     if (recorder.state !== 'inactive') recorder.stop();
-    audioEngine?.stop();
+    mixer.stop();
     await donePromise;
+    for (const tr of canvasStream.getTracks()) tr.stop();
     recorderRef.current = null;
     setIsExporting(false);
     setExportProgress(0);
@@ -1367,7 +1470,8 @@ export default function ProOfflineEditor({
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-    flashToast(`Video berhasil diekspor: .${ext.toUpperCase()} (${(blob.size / (1024 * 1024)).toFixed(2)} MB)!`);
+    const warnNote = mixer.warnings.length > 0 ? ` (catatan audio: ${mixer.warnings.length})` : '';
+    flashToast(`Video berhasil diekspor: .${ext.toUpperCase()} (${(blob.size / (1024 * 1024)).toFixed(2)} MB)!${warnNote}`);
   };
 
   // Keyboard shortcuts
@@ -2480,10 +2584,38 @@ export default function ProOfflineEditor({
           fxLayers={fxLayers}
           onFxLayersChange={setFxLayers}
           selectedTransition={selectedTransition}
-          onTransitionChange={setSelectedTransition}
+          onTransitionChange={(next) => {
+            setSelectedTransition(next);
+            setClips((prev) =>
+              prev.map((c, idx) =>
+                idx > 0 ? { ...c, transition: next as TimelineClip['transition'] } : c
+              )
+            );
+            flashToast(`Transisi "${next}" diterapkan ke semua potongan klip.`);
+          }}
           resolutionPreset={resolutionPreset}
           onResolutionChange={setResolutionPreset}
-          srtCuesForExport={[] as SrtCue[]}
+          onImportSrt={(cues: SrtCue[]) => {
+            if (cues.length === 0) {
+              flashToast('File SRT kosong atau format tidak valid.');
+              return;
+            }
+            const imported: VideoTextOverlay[] = cues.map((cue, idx) => ({
+              id: `srt-${Date.now()}-${idx}`,
+              text: cue.text,
+              startSec: Number(cue.startSec.toFixed(2)),
+              endSec: Number(Math.max(cue.startSec + 0.5, cue.endSec).toFixed(2)),
+              x: 0.5,
+              y: 0.84,
+              fontSize: 34,
+              color: '#ffffff',
+              bgOpacity: 0.65,
+              animation: 'fade',
+            }));
+            setTextOverlays((prev) => [...prev, ...imported]);
+            flashToast(`${imported.length} subtitle SRT ditambahkan ke timeline!`);
+          }}
+          srtCuesForExport={textOverlays.map((o) => ({ startSec: o.startSec, endSec: o.endSec, text: o.text }))}
         />
       </div>
     </div>

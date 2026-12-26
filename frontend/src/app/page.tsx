@@ -140,8 +140,6 @@ export default function TrisumaStudioSuite() {
   const [finalAssets, setFinalAssets] = useState<StudioAsset[]>([]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
-  const [quotaRemaining, setQuotaRemaining] = useState(DAILY_ONLINE_LIMIT);
-  const [usingCustomKey, setUsingCustomKey] = useState(false);
 const [showKeyModal, setShowKeyModal] = useState(false);
 const [keyInput, setKeyInput] = useState('');
 
@@ -174,8 +172,6 @@ const [keyInput, setKeyInput] = useState('');
     if (current === 'light' || current === 'dark') setTheme(current);
     void fetchHistory();
     const qStatus = getQuotaStatus();
-setQuotaRemaining(qStatus.remaining);
-setUsingCustomKey(qStatus.usingCustomKey);
 setKeyInput(getCustomGeminiKey());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -339,7 +335,6 @@ setKeyInput(getCustomGeminiKey());
 
     try {
       const q = consumeOnlineQuota();
-      setQuotaRemaining(q.remaining);
       if (!q.allowed) {
         throw new Error(
           'Kuota AI online hari ini sudah habis (3/3). Menggunakan mode offline & Prompt Studio tanpa batas.'
@@ -540,13 +535,13 @@ setKeyInput(getCustomGeminiKey());
   return (
     <div className="studio-ambient min-h-screen bg-bg text-ink">
       {/* HEADER EKSKLUSIF MAHKOTA TRISULA */}
-      <header className="sticky top-0 z-30 border-b border-amber-500/15 bg-bg/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0d0a16]/80 text-white backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <button type="button" onClick={goHome} className="text-left focus:outline-none">
             <TrisumaLogo size={36} />
           </button>
           <div className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-amber-600/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold tracking-wider text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-500 sm:inline-flex">
+            <span className="hidden rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold tracking-wider text-amber-300 sm:inline-flex">
               DIRECTOR EDITION
             </span>
             
@@ -583,8 +578,6 @@ setKeyInput(getCustomGeminiKey());
                     clearCustomGeminiKey();
                     setKeyInput('');
                     const q = getQuotaStatus();
-                    setUsingCustomKey(false);
-                    setQuotaRemaining(q.remaining);
                     setShowKeyModal(false);
                   }}
                   className="rounded-xl border border-danger/40 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/10"
@@ -597,8 +590,6 @@ setKeyInput(getCustomGeminiKey());
                 onClick={() => {
                   setCustomGeminiKey(keyInput);
                   const q = getQuotaStatus();
-                  setUsingCustomKey(q.usingCustomKey);
-                  setQuotaRemaining(q.remaining);
                   setShowKeyModal(false);
                 }}
                 className="rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"

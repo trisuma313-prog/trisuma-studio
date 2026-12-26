@@ -549,20 +549,7 @@ setKeyInput(getCustomGeminiKey());
             <span className="hidden rounded-full border border-amber-600/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold tracking-wider text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-500 sm:inline-flex">
               DIRECTOR EDITION
             </span>
-            <button
-              type="button"
-              onClick={() => setShowKeyModal((v) => !v)}
-              className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold tracking-wider transition hover:opacity-80 sm:inline-flex ${
-                usingCustomKey
-                  ? 'border-amber-400/50 bg-amber-400/15 text-amber-500'
-                  : isLight
-                  ? 'border-emerald-700/40 bg-emerald-500/15 text-emerald-900'
-                  : 'border-emerald-400/40 bg-emerald-400/15 text-emerald-300'
-              }`}
-            >
-              <KeyRound className="h-3 w-3" />
-              {usingCustomKey ? 'BYOK Unlimited' : `Kuota AI: ${quotaRemaining}/${DAILY_ONLINE_LIMIT}`}
-            </button>
+            
           </div>
         </div>
       </header>

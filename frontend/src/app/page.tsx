@@ -92,7 +92,6 @@ type Theme = 'dark' | 'light';
 type VideoTab = 'opsiA' | 'opsiB' | 'tokoh' | 'generator';
 
 const HIDDEN_KEY = 'trisuma_hidden_history_ids';
-const THEME_KEY = 'trisuma_studio_theme';
 
 const VIDEO_TABS: { id: VideoTab; label: string }[] = [
   { id: 'opsiA', label: 'Dari foto' },

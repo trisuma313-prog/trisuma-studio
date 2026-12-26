@@ -359,6 +359,8 @@ export default function ProOfflineEditor({
   const vidCacheRef = useRef<MediaVidMap>({});
   const grainTileRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<ActiveAudioEngine | null>(null);
+  const musicVolumeRef = useRef(75);
+  const musicMutedRef = useRef(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const exportCancelRef = useRef(false);
   const createdUrlsRef = useRef<string[]>([]);
@@ -1015,7 +1017,7 @@ export default function ProOfflineEditor({
       return;
     }
 
-    audioRef.current = startProceduralSoundtrack(soundtrack, musicVolume, musicMuted, false);
+    audioRef.current = startProceduralSoundtrack(soundtrack, musicVolumeRef.current, musicMutedRef.current, false);
     let lastTs = performance.now();
     let rafId = 0;
     const tick = (now: number) => {
@@ -1041,6 +1043,8 @@ export default function ProOfflineEditor({
   }, [isPlaying, isExporting, soundtrack]);
 
   useEffect(() => {
+    musicVolumeRef.current = musicVolume;
+    musicMutedRef.current = musicMuted;
     audioRef.current?.setVolume(musicVolume);
     audioRef.current?.setMuted(musicMuted);
   }, [musicVolume, musicMuted]);

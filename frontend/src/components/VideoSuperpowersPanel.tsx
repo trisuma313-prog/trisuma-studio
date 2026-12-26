@@ -1,8 +1,9 @@
-﻿'use client';
+'use client';
 
 import React, { useState } from 'react';
 import { Copy, Check, Clapperboard, Loader2, Sparkles, Code2, Mic, UserCheck, Wand2, Download } from 'lucide-react';
 import { buildSuperpowerMotionPrompt, buildAvatarPresenterScript } from '@/lib/photo-skills';
+import { getCustomGeminiKey } from '@/lib/studio-quota';
 
 interface VideoSuperpowersPanelProps {
   isLight: boolean;
@@ -56,9 +57,12 @@ export default function VideoSuperpowersPanel({
     setIsGeneratingScript(true);
     setActorStatus('Gemini Vision sedang menganalisis tokoh di foto & menyusun naskah...');
     try {
+      const customKey = getCustomGeminiKey();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (customKey) headers['x-gemini-api-key'] = customKey;
       const res = await fetch('/api/animate-character', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           mode: 'script_only',
           imageUrl: sourceImageUrl,
@@ -67,9 +71,22 @@ export default function VideoSuperpowersPanel({
         }),
       });
       const data = await res.json();
-      if (data.script) {
+      if (!res.ok) {
+        setActorStatus(`HTTP ${res.status}: ${data.message || 'Gagal menyusun naskah.'}`);
+      } else if (data.script) {
         setVoiceScript(data.script);
-        setActorStatus('Naskah otomatis siap! Siap dirender menjadi video.');
+        const modeLabel = data.byokUsed
+          ? `BYOK · ${data.modelUsed || 'Gemini'}`
+          : data.modelUsed === 'fallback-template'
+          ? 'Template Fallback'
+          : data.modelUsed || 'Server Gemini';
+        const diagNote =
+          data.modelUsed === 'fallback-template' &&
+          Array.isArray(data.diagnostics) &&
+          data.diagnostics.length > 0
+            ? ` [${data.diagnostics.slice(0, 2).join(' | ')}]`
+            : '';
+        setActorStatus(`Naskah otomatis siap (${modeLabel})${diagNote}`);
       } else {
         setActorStatus(data.message || 'Gagal menyusun naskah.');
       }
@@ -89,9 +106,12 @@ export default function VideoSuperpowersPanel({
     setActorVideoUrl(null);
     setActorStatus('Merender gerakan figur multi-pose + sulih suara + subtitel (sekitar 20-40 detik)...');
     try {
+      const customKey = getCustomGeminiKey();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (customKey) headers['x-gemini-api-key'] = customKey;
       const res = await fetch('/api/animate-character', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           mode: 'render',
           imageUrl: sourceImageUrl,
@@ -103,7 +123,9 @@ export default function VideoSuperpowersPanel({
         }),
       });
       const data = await res.json();
-      if (data.videoUrl) {
+      if (!res.ok) {
+        setActorStatus(`HTTP ${res.status}: ${data.message || 'Gagal merender animasi tokoh.'}`);
+      } else if (data.videoUrl) {
         setActorVideoUrl(data.videoUrl);
         if (!voiceScript && data.usedScript) setVoiceScript(data.usedScript);
         setActorStatus(`Berhasil! Mesin: ${data.engine}`);

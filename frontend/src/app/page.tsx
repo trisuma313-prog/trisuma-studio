@@ -34,14 +34,11 @@ import {
   Download,
   Clapperboard,
   ExternalLink,
-  Sun,
-  Moon,
   X,
   Sparkles,
   Film,
   Mic,
   Sliders,
-  LayoutTemplate,
   KeyRound,
 } from 'lucide-react';
 
@@ -200,16 +197,6 @@ setKeyInput(getCustomGeminiKey());
     }
   };
 
-  const toggleTheme = () => {
-    const next: Theme = isLight ? 'dark' : 'light';
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // storage dibatasi
-    }
-  };
 
  // Klik logo / Menu Utama -> langsung ke Sharingan Orbital Hub
   const goHome = () => {

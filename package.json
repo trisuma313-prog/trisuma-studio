@@ -15,6 +15,7 @@
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-easy-crop": "^6.3.0",
     "replicate": "^1.4.0"
   },
   "devDependencies": {

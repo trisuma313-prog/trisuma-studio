@@ -1,27 +1,64 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { ALL_SKILLS, SKILL_GROUPS, TOTAL_SKILL_ENTRIES, MAX_STACK } from '@/lib/skill-registry';
 import { hasOfflineRecipe } from '@/lib/offline-photo-engine';
 
-interface SkillPickerProps {
+export interface SkillPickerProps {
   selectedCodes: string[];
   onToggle: (code: string) => void;
+  /** Batasi grup skill yang boleh muncul sesuai room editing aktif */
+  allowedGroups?: string[];
+  /** Grup default yang langsung aktif saat room dibuka */
+  defaultGroup?: string;
+  /** Tampilkan chip 'Semua' hanya jika memang diinginkan di room tersebut */
+  showAllTab?: boolean;
 }
 
-export default function SkillPicker({ selectedCodes, onToggle }: SkillPickerProps) {
+export default function SkillPicker({
+  selectedCodes,
+  onToggle,
+  allowedGroups,
+  defaultGroup,
+  showAllTab = true,
+}: SkillPickerProps) {
+  const visibleGroups = useMemo(() => {
+    if (allowedGroups && allowedGroups.length > 0) {
+      return SKILL_GROUPS.filter((g) => allowedGroups.includes(g));
+    }
+    return SKILL_GROUPS;
+  }, [allowedGroups]);
+
+  const initialGroup = useMemo(() => {
+    if (defaultGroup && visibleGroups.includes(defaultGroup)) return defaultGroup;
+    if (!showAllTab && visibleGroups.length > 0) return visibleGroups[0];
+    return 'Semua';
+  }, [defaultGroup, visibleGroups, showAllTab]);
+
   const [query, setQuery] = useState('');
-  const [group, setGroup] = useState<string>('Semua');
+  const [group, setGroup] = useState<string>(initialGroup);
+
+  // Otomatis reset grup aktif ketika user berpindah room
+  useEffect(() => {
+    setGroup(initialGroup);
+  }, [initialGroup]);
 
   const selectedSet = useMemo(
     () => new Set(selectedCodes.map((c) => c.toLowerCase())),
     [selectedCodes]
   );
 
+  const scopedSkills = useMemo(() => {
+    if (allowedGroups && allowedGroups.length > 0) {
+      return ALL_SKILLS.filter((s) => visibleGroups.includes(s.group));
+    }
+    return ALL_SKILLS;
+  }, [allowedGroups, visibleGroups]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ALL_SKILLS.filter((s) => {
+    return scopedSkills.filter((s) => {
       if (group !== 'Semua' && s.group !== group) return false;
       if (!q) return true;
       return (
@@ -30,9 +67,10 @@ export default function SkillPicker({ selectedCodes, onToggle }: SkillPickerProp
         (s.source !== 'extra' && s.description.toLowerCase().includes(q))
       );
     });
-  }, [query, group]);
+  }, [scopedSkills, query, group]);
 
   const selectedSkills = ALL_SKILLS.filter((s) => selectedSet.has(s.code.toLowerCase()));
+  const tabs = showAllTab ? ['Semua', ...visibleGroups] : visibleGroups;
 
   return (
     <div className="space-y-3">
@@ -43,26 +81,28 @@ export default function SkillPicker({ selectedCodes, onToggle }: SkillPickerProp
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Cari skill, misal: background, golden, anime"
-          className="w-full rounded-xl border border-line bg-raised py-2 pl-9 pr-3 text-sm text-ink placeholder:text-muted"
+          className="w-full rounded-xl border border-line bg-raised py-2 pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
         />
       </div>
 
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-        {['Semua', ...SKILL_GROUPS].map((g) => (
-          <button
-            key={g}
-            type="button"
-            onClick={() => setGroup(g)}
-            className={`shrink-0 rounded-full border px-3 py-1 text-xs transition ${
-              group === g
-                ? 'border-accent bg-accent text-accent-ink'
-                : 'border-line text-muted hover:text-ink'
-            }`}
-          >
-            {g}
-          </button>
-        ))}
-      </div>
+      {tabs.length > 1 && (
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {tabs.map((g) => (
+            <button
+              key={g}
+              type="button"
+              onClick={() => setGroup(g)}
+              className={`shrink-0 rounded-full border px-3 py-1 text-xs transition ${
+                group === g
+                  ? 'border-accent bg-accent text-accent-ink'
+                  : 'border-line text-muted hover:text-ink'
+              }`}
+            >
+              {g}
+            </button>
+          ))}
+        </div>
+      )}
 
       {selectedSkills.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -81,7 +121,9 @@ export default function SkillPicker({ selectedCodes, onToggle }: SkillPickerProp
       )}
 
       <div className="max-h-72 space-y-1 overflow-y-auto pr-1">
-        {filtered.length === 0 && <p className="py-6 text-center text-sm text-muted">Tidak ada skill yang cocok.</p>}
+        {filtered.length === 0 && (
+          <p className="py-6 text-center text-sm text-muted">Tidak ada skill yang cocok.</p>
+        )}
         {filtered.map((s) => {
           const active = selectedSet.has(s.code.toLowerCase());
           const offline = hasOfflineRecipe(s.code);
@@ -110,9 +152,8 @@ export default function SkillPicker({ selectedCodes, onToggle }: SkillPickerProp
       </div>
 
       <p className="text-[11px] leading-relaxed text-muted">
-        {TOTAL_SKILL_ENTRIES} entri skill, kode kembar digabung menjadi {ALL_SKILLS.length} skill unik.
-        Maksimal {MAX_STACK} skill dipakai bersamaan. Tanda &quot;offline&quot; berarti bisa diterapkan
-        tanpa AI online; sisanya memakai AI saat kuota tersedia.
+        {scopedSkills.length} skill tersedia di ruang ini (total {TOTAL_SKILL_ENTRIES} entri / {ALL_SKILLS.length} unik).
+        Maksimal {MAX_STACK} skill dipakai bersamaan. Tanda &quot;offline&quot; berarti bisa diterapkan tanpa AI online.
       </p>
     </div>
   );

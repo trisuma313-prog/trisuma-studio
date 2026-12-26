@@ -1,5 +1,26 @@
 import { PHOTO_STUDIO_SKILLS } from './photo-skills';
 import { EXTRA_100_PHOTO_SKILLS, type ExtraPhotoSkill } from './extra-photo-skills';
+import {
+  EDIT_CATEGORIES,
+  CATEGORY_LABEL_BY_ID,
+  resolveEditType,
+  VIDEO_SKILL_GROUPS,
+  type EditCategoryId,
+  type EditCategoryMeta,
+  type VideoSkillCategoryId,
+  type VideoSkillGroup,
+  type VideoSkillItem,
+} from './skill-classification';
+
+export {
+  EDIT_CATEGORIES,
+  VIDEO_SKILL_GROUPS,
+  type EditCategoryId,
+  type EditCategoryMeta,
+  type VideoSkillCategoryId,
+  type VideoSkillGroup,
+  type VideoSkillItem,
+};
 
 export type AgentCode = 'AGENT_01' | 'AGENT_02' | 'AGENT_03' | 'AGENT_05_06';
 
@@ -7,6 +28,7 @@ export interface StudioSkill {
   code: string;
   name: string;
   group: string;
+  editType: EditCategoryId;
   agent: AgentCode;
   description: string;
   modifier: string;
@@ -14,11 +36,11 @@ export interface StudioSkill {
 }
 
 const EXTRA_GROUP: Record<ExtraPhotoSkill['category'], string> = {
-  'Basic & Edit': 'Edit Dasar',
-  'Art & Style': 'Gaya Seni',
-  'Light & Color': 'Warna & Cahaya',
-  'Portrait & Beauty': 'Potret & Kecantikan',
-  'Commercial & Utility': 'Komersial & Utilitas',
+  'Basic & Edit': 'Manipulasi & Komposisi',
+  'Art & Style': 'Seni, Sketsa & 3D/Anime',
+  'Light & Color': 'Cahaya, Warna & Atmosfer',
+  'Portrait & Beauty': 'Potret & Retouch Wajah',
+  'Commercial & Utility': 'Produk, UMKM & Konten',
 };
 
 const EXTRA_AGENT: Record<ExtraPhotoSkill['category'], AgentCode> = {
@@ -29,15 +51,17 @@ const EXTRA_AGENT: Record<ExtraPhotoSkill['category'], AgentCode> = {
   'Commercial & Utility': 'AGENT_05_06',
 };
 
-/** Gabungkan dua sumber skill. Kode kembar digabung: modifier keduanya dipakai. */
+/** Gabungkan dua sumber skill & klasifikasikan seluruhnya ke 9 Jenis Editing yang rapi. */
 function build(): StudioSkill[] {
   const map = new Map<string, StudioSkill>();
 
   for (const s of PHOTO_STUDIO_SKILLS) {
+    const editType = resolveEditType(s.code, s.category);
     map.set(s.code.toLowerCase(), {
       code: s.code,
       name: s.name,
-      group: s.category,
+      group: CATEGORY_LABEL_BY_ID[editType],
+      editType,
       agent: s.agent,
       description: s.description,
       modifier: s.modifier,
@@ -52,10 +76,12 @@ function build(): StudioSkill[] {
       existing.modifier = `${existing.modifier}; ${e.prompt}`;
       existing.source = 'both';
     } else {
+      const editType = resolveEditType(e.command, EXTRA_GROUP[e.category]);
       map.set(key, {
         code: e.command,
         name: e.label,
-        group: EXTRA_GROUP[e.category],
+        group: CATEGORY_LABEL_BY_ID[editType],
+        editType,
         agent: EXTRA_AGENT[e.category],
         description: e.prompt,
         modifier: e.prompt,
@@ -68,7 +94,7 @@ function build(): StudioSkill[] {
 }
 
 export const ALL_SKILLS: StudioSkill[] = build();
-export const SKILL_GROUPS: string[] = Array.from(new Set(ALL_SKILLS.map((s) => s.group)));
+export const SKILL_GROUPS: string[] = EDIT_CATEGORIES.map((c) => c.label);
 export const TOTAL_SKILL_ENTRIES = PHOTO_STUDIO_SKILLS.length + EXTRA_100_PHOTO_SKILLS.length;
 
 const BY_CODE = new Map(ALL_SKILLS.map((s) => [s.code.toLowerCase(), s]));

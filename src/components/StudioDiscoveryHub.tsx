@@ -1,403 +1,450 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  Sparkles,
-  Film,
-  Image as ImageIcon,
-  Layers,
   Wand2,
+  Film,
+  Sparkles,
   Palette,
-  Search,
+  LayoutGrid,
+  Clapperboard,
+  Paintbrush,
   Upload,
-  RotateCcw,
+  Check,
   X,
+  ArrowLeft,
+  Layers,
 } from 'lucide-react';
 
-export interface StudioDiscoveryHubProps {
-  onSelectMode: (mode: 'photo' | 'video') => void;
-  onSelectPresetPrompt: (prompt: string, ratio?: string, roomId?: string) => void;
-}
+export type StudioRouteMode =
+  | 'photo-remix'
+  | 'video-remix'
+  | 'video-maker'
+  | 'video-editor'
+  | 'collage'
+  | 'clip'
+  | 'magic'
+  | 'art'
+  | 'moods'
+  | 'cinematic'
+  | 'animation';
 
-interface RadialNode {
+export interface DiscoveryTemplate {
   id: string;
-  label: string;
-  sublabel: string;
-  icon: React.ComponentType<{ className?: string }>;
-  mode: 'photo' | 'video';
+  title: string;
+  subtitle: string;
+  category: 'video-remix' | 'photo-remix' | 'moods' | 'art';
   prompt: string;
-  ratio: string;
-  color: string;
-  ring: string;
-  angleDeg: number;
+  badge?: string;
+  gradientFrom: string;
+  gradientTo: string;
+  accentLabel: string;
 }
 
-interface BgTheme {
+export interface StudioDiscoveryHubProps {
+  onSelectMode: (mode: StudioRouteMode, template?: DiscoveryTemplate) => void;
+  onQuickPrompt?: (prompt: string, mode: StudioRouteMode) => void;
+  onOpenMediaPicker?: (mode: StudioRouteMode) => void;
+  initialBackground?: string;
+  showMagicHub?: boolean;
+  onMagicHubChange?: (open: boolean) => void;
+}
+
+interface BackdropPreset {
   id: string;
   label: string;
-  style: React.CSSProperties;
-  swatch: string;
+  css: string;
 }
 
-const BG_THEMES: BgTheme[] = [
+type BgFitMode = 'blur-fill' | 'cover' | 'fit';
+
+const BACKDROP_PRESETS: BackdropPreset[] = [
   {
-    id: 'kasih-sayang',
-    label: 'Kasih Sayang',
-    swatch: 'linear-gradient(135deg, #ffe4e6 0%, #fef3c7 55%, #e0f2fe 100%)',
-    style: {
-      background:
-        'radial-gradient(circle at 15% 20%, rgba(251, 207, 232, 0.55) 0%, transparent 48%), radial-gradient(circle at 85% 25%, rgba(253, 230, 138, 0.45) 0%, transparent 46%), radial-gradient(circle at 50% 90%, rgba(186, 230, 253, 0.48) 0%, transparent 52%), linear-gradient(135deg, #fff5f7 0%, #fffaf2 50%, #f4faff 100%)',
-    },
+    id: 'romantic-bloom',
+    label: 'Romantic Bloom',
+    css: 'radial-gradient(circle at 20% 20%, rgba(251, 182, 206, 0.38), transparent 45%), radial-gradient(circle at 80% 22%, rgba(167, 243, 208, 0.32), transparent 45%), radial-gradient(circle at 50% 85%, rgba(253, 230, 138, 0.28), transparent 48%), linear-gradient(155deg, #101729 0%, #1d1a30 50%, #122629 100%)',
   },
   {
-    id: 'senja-romantis',
-    label: 'Senja Romantis',
-    swatch: 'linear-gradient(135deg, #fecdd3 0%, #fdba74 100%)',
-    style: {
-      background:
-        'radial-gradient(circle at 80% 15%, rgba(254, 215, 170, 0.6) 0%, transparent 50%), radial-gradient(circle at 20% 80%, rgba(251, 207, 232, 0.55) 0%, transparent 50%), linear-gradient(135deg, #fff1f2 0%, #fff7ed 100%)',
-    },
+    id: 'golden-hour',
+    label: 'Golden Hour',
+    css: 'radial-gradient(circle at 18% 18%, rgba(251, 146, 60, 0.34), transparent 45%), radial-gradient(circle at 82% 30%, rgba(244, 114, 182, 0.28), transparent 45%), linear-gradient(160deg, #1c1218 0%, #26181d 55%, #161822 100%)',
   },
   {
-    id: 'embun-pagi',
-    label: 'Embun Pagi',
-    swatch: 'linear-gradient(135deg, #d1fae5 0%, #bae6fd 100%)',
-    style: {
-      background:
-        'radial-gradient(circle at 20% 20%, rgba(167, 243, 208, 0.45) 0%, transparent 48%), radial-gradient(circle at 80% 80%, rgba(186, 230, 253, 0.5) 0%, transparent 52%), linear-gradient(135deg, #f0fdf4 0%, #f0f9ff 100%)',
-    },
+    id: 'midnight-luxury',
+    label: 'Midnight Luxury',
+    css: 'radial-gradient(circle at 25% 20%, rgba(56, 189, 248, 0.24), transparent 46%), radial-gradient(circle at 80% 78%, rgba(139, 92, 246, 0.26), transparent 46%), linear-gradient(180deg, #080c14 0%, #111827 100%)',
   },
   {
-    id: 'lavender-lembut',
-    label: 'Lavender Lembut',
-    swatch: 'linear-gradient(135deg, #e9d5ff 0%, #fbcfe8 100%)',
-    style: {
-      background:
-        'radial-gradient(circle at 25% 15%, rgba(233, 213, 255, 0.55) 0%, transparent 48%), radial-gradient(circle at 75% 85%, rgba(251, 207, 232, 0.5) 0%, transparent 50%), linear-gradient(135deg, #faf5ff 0%, #fff5f8 100%)',
-    },
-  },
-  {
-    id: 'malam-elegan',
-    label: 'Malam Elegan',
-    swatch: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 55%, #831843 100%)',
-    style: {
-      background:
-        'radial-gradient(circle at 20% 20%, rgba(168, 85, 247, 0.28) 0%, transparent 48%), radial-gradient(circle at 80% 80%, rgba(244, 63, 94, 0.22) 0%, transparent 50%), linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #2a1128 100%)',
-    },
+    id: 'fresh-sage',
+    label: 'Fresh Sage',
+    css: 'radial-gradient(circle at 22% 15%, rgba(52, 211, 153, 0.3), transparent 46%), radial-gradient(circle at 82% 82%, rgba(45, 212, 191, 0.24), transparent 46%), linear-gradient(165deg, #0b1917 0%, #0f1f24 100%)',
   },
 ];
 
-const RADIAL_NODES: RadialNode[] = [
+// 3 Orbital Tomoe mengelilingi Magic Studio (gaya Sharingan)
+const SHARINGAN_ORBIT_MENUS: Array<{
+  mode: StudioRouteMode;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  angleDeg: number;
+}> = [
   {
-    id: 'remix-foto',
-    label: 'Remix Foto',
-    sublabel: 'Edit & tingkatkan foto',
-    icon: ImageIcon,
-    mode: 'photo',
-    prompt: '/photorealistic perbaiki pencahayaan, warna alami, dan ketajaman detail foto',
-    ratio: '3:4',
-    color: 'text-amber-500',
-    ring: 'hover:border-amber-500/70',
+    mode: 'cinematic',
+    label: 'Cinematic',
+    icon: Clapperboard,
+    color: 'from-rose-500 to-red-700 shadow-red-600/50',
     angleDeg: -90,
   },
   {
-    id: 'edit-video',
-    label: 'Edit Video',
-    sublabel: 'Buat video sinematik',
-    icon: Film,
-    mode: 'video',
-    prompt: '',
-    ratio: '9:16',
-    color: 'text-emerald-500',
-    ring: 'hover:border-emerald-500/70',
-    angleDeg: -30,
-  },
-  {
-    id: 'momen',
-    label: 'Momen 1-Klik',
-    sublabel: 'Preset instan siap pakai',
-    icon: Sparkles,
-    mode: 'photo',
-    prompt: '/goldenhour cahaya sore keemasan hangat natural sinematik',
-    ratio: '3:4',
-    color: 'text-sky-500',
-    ring: 'hover:border-sky-500/70',
+    mode: 'collage',
+    label: 'Kolase',
+    icon: LayoutGrid,
+    color: 'from-amber-400 to-orange-600 shadow-orange-500/45',
     angleDeg: 30,
   },
   {
-    id: 'gaya-art',
-    label: 'Gaya Art',
-    sublabel: 'Cat air & sketsa artistik',
-    icon: Palette,
-    mode: 'photo',
-    prompt: '/watercolor ubah foto menjadi gaya lukisan cat air artistik lembut',
-    ratio: '4:5',
-    color: 'text-pink-500',
-    ring: 'hover:border-pink-500/70',
-    angleDeg: 90,
-  },
-  {
-    id: 'kolase',
-    label: 'Kolase',
-    sublabel: 'Komposisi estetik rapi',
-    icon: Layers,
-    mode: 'photo',
-    prompt: '/productphoto tata komposisi foto bersih profesional dan estetik',
-    ratio: '1:1',
-    color: 'text-violet-500',
-    ring: 'hover:border-violet-500/70',
+    mode: 'video-editor',
+    label: 'Edit Video',
+    icon: Film,
+    color: 'from-sky-400 to-blue-600 shadow-blue-500/45',
     angleDeg: 150,
   },
+];
+
+// Sub-menu di dalam Magic Studio (masing-masing punya room sendiri)
+const MAGIC_SUB_ROOMS: Array<{
+  mode: StudioRouteMode;
+  label: string;
+  desc: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+}> = [
   {
-    id: 'cinematic',
-    label: 'Cinematic',
-    sublabel: 'Nuansa film & iklan',
+    mode: 'magic',
+    label: 'Magic Pro Tools',
+    desc: 'Hapus BG, objek, restorasi & UMKM',
+    icon: Layers,
+    color: 'from-fuchsia-500 to-purple-600',
+  },
+  {
+    mode: 'photo-remix',
+    label: 'Remix Foto',
+    desc: 'Restorasi, kamera, dunia & prompt AI',
     icon: Wand2,
-    mode: 'video',
-    prompt: '/cinematicphoto kontras dramatis, pencahayaan film, kualitas tinggi',
-    ratio: '16:9',
-    color: 'text-orange-500',
-    ring: 'hover:border-orange-500/70',
-    angleDeg: 210,
+    color: 'from-pink-400 to-rose-600',
+  },
+  {
+    mode: 'art',
+    label: 'Gaya Art',
+    desc: 'Anime, Ghibli, 3D, sketsa & film analog',
+    icon: Palette,
+    color: 'from-violet-400 to-indigo-600',
+  },
+  {
+    mode: 'clip',
+    label: 'Momen 1-Klik',
+    desc: 'Preset cepat & potret natural instan',
+    icon: Sparkles,
+    color: 'from-emerald-400 to-teal-600',
   },
 ];
-
-const SUGGESTION_CHIPS = [
-  { label: 'Golden Hour', prompt: '/goldenhour cahaya sore keemasan hangat sinematik', ratio: '3:4' },
-  { label: 'Foto Produk UMKM', prompt: '/productphoto pencahayaan studio bersih tajam komersial', ratio: '1:1' },
-  { label: 'Restorasi Lama', prompt: '/restorephoto perjelas wajah, hapus goresan, warna alami', ratio: '3:4' },
-  { label: 'Gaya Sketsa Art', prompt: '/sketch ubah latar menjadi sketsa pensil artistik elegan', ratio: '4:5' },
-  { label: 'Cat Air (Watercolor)', prompt: '/watercolor efek lukisan cat air lembut artistik', ratio: '4:5' },
-  { label: 'Reels / TikTok', prompt: '/cinematicphoto kontras tajam siap video vertikal', ratio: '9:16' },
-];
-
-const STORAGE_THEME_KEY = 'trisuma_hub_bg_theme';
-const STORAGE_IMAGE_KEY = 'trisuma_hub_bg_image';
 
 export default function StudioDiscoveryHub({
   onSelectMode,
-  onSelectPresetPrompt,
+  initialBackground = 'romantic-bloom',
+  showMagicHub: controlledShowMagicHub,
+  onMagicHubChange,
 }: StudioDiscoveryHubProps) {
-  const [hovered, setHovered] = useState<RadialNode | null>(null);
-  const [bgThemeId, setBgThemeId] = useState<string>('kasih-sayang');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [activeBackdropId, setActiveBackdropId] = useState<string>(initialBackground);
   const [customBgUrl, setCustomBgUrl] = useState<string | null>(null);
+  const [bgFitMode, setBgFitMode] = useState<BgFitMode>('blur-fill');
+  const [bgPosY, setBgPosY] = useState<number>(25); // default agak ke atas agar wajah tidak terpotong
+  const [bgDim, setBgDim] = useState<number>(48);
   const [showBgPicker, setShowBgPicker] = useState<boolean>(false);
-  const bgFileRef = useRef<HTMLInputElement | null>(null);
-
-  // Muat pilihan background tersimpan
-  useEffect(() => {
-    try {
-      const savedTheme = localStorage.getItem(STORAGE_THEME_KEY);
-      const savedImg = localStorage.getItem(STORAGE_IMAGE_KEY);
-      if (savedTheme) setBgThemeId(savedTheme);
-      if (savedImg) setCustomBgUrl(savedImg);
-    } catch {
-      // Abaikan jika storage tidak tersedia
-    }
-  }, []);
-
-  const activeTheme = BG_THEMES.find((t) => t.id === bgThemeId) || BG_THEMES[0];
-
-  const selectTheme = (id: string) => {
-    setBgThemeId(id);
-    setCustomBgUrl(null);
-    try {
-      localStorage.setItem(STORAGE_THEME_KEY, id);
-      localStorage.removeItem(STORAGE_IMAGE_KEY);
-    } catch {
-      // Abaikan
-    }
+  const [internalShowMagicHub, setInternalShowMagicHub] = useState<boolean>(false);
+  const showMagicHub = controlledShowMagicHub ?? internalShowMagicHub;
+  const setShowMagicHub = (next: boolean) => {
+    setInternalShowMagicHub(next);
+    onMagicHubChange?.(next);
   };
 
-  const handleUploadBg = (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
-      if (!dataUrl) return;
-      setCustomBgUrl(dataUrl);
-      try {
-        localStorage.setItem(STORAGE_IMAGE_KEY, dataUrl);
-      } catch {
-        // Jika gambar terlalu besar untuk localStorage, tetap tampil untuk sesi ini
-      }
-    };
-    reader.readAsDataURL(file);
+  const activeBackdrop = useMemo<BackdropPreset>(() => {
+    return (
+      BACKDROP_PRESETS.find((preset) => preset.id === activeBackdropId) ??
+      BACKDROP_PRESETS[0]
+    );
+  }, [activeBackdropId]);
+
+  const handleUploadBg = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCustomBgUrl(URL.createObjectURL(file));
+    setBgFitMode('blur-fill');
+    setBgPosY(25);
   };
-
-  const handleResetBg = () => {
-    selectTheme('kasih-sayang');
-    setShowBgPicker(false);
-  };
-
-  const handleNodeClick = (node: RadialNode) => {
-    if (node.mode === 'video') {
-      if (node.prompt) onSelectPresetPrompt(node.prompt, node.ratio, node.id);
-      onSelectMode('video');
-      return;
-    }
-    onSelectPresetPrompt(node.prompt, node.ratio, node.id);
-  };
-
-  const containerBgStyle: React.CSSProperties = customBgUrl
-    ? {
-        backgroundImage: `linear-gradient(rgba(255,255,255,0.22), rgba(255,255,255,0.28)), url(${customBgUrl})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-      }
-    : activeTheme.style;
-
-  const isDarkBg = !customBgUrl && bgThemeId === 'malam-elegan';
 
   return (
-    <section
-      style={containerBgStyle}
-      className="relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-line/70 px-4 py-8 shadow-sm transition-all duration-500 sm:py-10"
+    <div
+      className="relative flex min-h-[calc(100vh-64px)] w-full flex-col items-center justify-center overflow-hidden px-4 py-10 text-white transition-all duration-500"
+      style={!customBgUrl ? { background: activeBackdrop.css } : undefined}
     >
-      {/* Input file tersembunyi untuk upload background sendiri */}
+      {/* Layer Animasi Sharingan Orbit (Ringan GPU CSS) */}
+      <style>{`
+        @keyframes trisuma-sharingan-spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes trisuma-sharingan-counter {
+          from { transform: translate(-50%, -50%) rotate(0deg); }
+          to { transform: translate(-50%, -50%) rotate(-360deg); }
+        }
+        .sharingan-orbit {
+          animation: trisuma-sharingan-spin 26s linear infinite;
+        }
+        .sharingan-item-upright {
+          animation: trisuma-sharingan-counter 26s linear infinite;
+        }
+        .sharingan-stage:hover .sharingan-orbit,
+        .sharingan-stage:hover .sharingan-item-upright {
+          animation-play-state: paused;
+        }
+      `}</style>
+
+      {/* Render Custom Backdrop dengan Mode Anti-Terpotong */}
+      {customBgUrl && (
+        <>
+          {bgFitMode === 'blur-fill' && (
+            <img
+              src={customBgUrl}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-75 blur-2xl"
+              style={{ objectPosition: `50% ${bgPosY}%` }}
+            />
+          )}
+          <img
+            src={customBgUrl}
+            alt="Latar Studio"
+            className={`pointer-events-none absolute inset-0 h-full w-full transition-all duration-300 ${
+              bgFitMode === 'cover' ? 'object-cover' : 'object-contain'
+            }`}
+            style={{ objectPosition: `50% ${bgPosY}%` }}
+          />
+          <div
+            className="pointer-events-none absolute inset-0 transition-opacity duration-200"
+            style={{ backgroundColor: `rgba(8, 10, 18, ${bgDim / 100})` }}
+          />
+        </>
+      )}
+
       <input
-        ref={bgFileRef}
+        ref={fileInputRef}
         type="file"
         accept="image/*"
         className="hidden"
-        onChange={(e) => {
-          handleUploadBg(e.target.files);
-          e.target.value = '';
-        }}
+        onChange={handleUploadBg}
       />
 
-      {/* Tombol Edit Background (kecil & elegan di pojok kanan atas) */}
-      <div className="absolute right-4 top-4 z-30 flex flex-col items-end gap-2">
+      {/* Tombol Edit Backdrop di Pojok Kanan Atas */}
+      <div className="absolute right-4 top-4 z-30 sm:right-6 sm:top-6">
         <button
           type="button"
-          onClick={() => setShowBgPicker((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/75 px-3 py-1.5 text-[11px] font-medium text-zinc-800 shadow-sm backdrop-blur-md transition hover:bg-white/95"
-          title="Ubah latar belakang beranda"
+          onClick={() => setShowBgPicker((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-3.5 py-2 text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/65"
         >
-          {showBgPicker ? <X className="h-3.5 w-3.5" /> : <Palette className="h-3.5 w-3.5 text-rose-500" />}
-          <span>Latar</span>
+          {showBgPicker ? <X className="h-3.5 w-3.5" /> : <Paintbrush className="h-3.5 w-3.5" />}
+          Backdrop
         </button>
 
         {showBgPicker && (
-          <div className="w-56 space-y-3 rounded-2xl border border-white/70 bg-white/90 p-3 text-zinc-800 shadow-xl backdrop-blur-lg">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold">Pilih Latar</span>
-              <button
-                type="button"
-                onClick={handleResetBg}
-                className="inline-flex items-center gap-1 text-[10px] text-zinc-500 hover:text-zinc-900"
-              >
-                <RotateCcw className="h-3 w-3" /> Default
-              </button>
-            </div>
-
-            <div className="grid grid-cols-5 gap-1.5">
-              {BG_THEMES.map((t) => {
-                const selected = !customBgUrl && bgThemeId === t.id;
+          <div className="mt-2 flex w-64 flex-col gap-2 rounded-2xl border border-white/20 bg-black/80 p-3 backdrop-blur-xl">
+            <div className="flex flex-col gap-1">
+              {BACKDROP_PRESETS.map((preset) => {
+                const selected = !customBgUrl && preset.id === activeBackdropId;
                 return (
                   <button
-                    key={t.id}
+                    key={preset.id}
                     type="button"
-                    title={t.label}
-                    onClick={() => selectTheme(t.id)}
-                    style={{ background: t.swatch }}
-                    className={`h-8 w-full rounded-full border-2 transition hover:scale-105 ${
-                      selected ? 'border-zinc-900 ring-2 ring-rose-300' : 'border-white'
+                    onClick={() => {
+                      setCustomBgUrl(null);
+                      setActiveBackdropId(preset.id);
+                    }}
+                    className={`flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
+                      selected ? 'bg-white text-slate-950' : 'text-white/85 hover:bg-white/15'
                     }`}
-                  />
+                  >
+                    <span>{preset.label}</span>
+                    {selected && <Check className="h-3.5 w-3.5" />}
+                  </button>
                 );
               })}
             </div>
 
             <button
               type="button"
-              onClick={() => bgFileRef.current?.click()}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[11px] font-medium text-zinc-800 transition hover:bg-zinc-100"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/35 bg-white/10 px-3 py-2 text-xs font-medium text-pink-200 transition hover:bg-white/20"
             >
               <Upload className="h-3.5 w-3.5" />
-              Upload Foto Sendiri
+              Upload Foto BG
             </button>
+
+            {customBgUrl && (
+              <div className="space-y-2.5 border-t border-white/15 pt-2.5">
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'blur-fill', label: 'Blur-Fill' },
+                      { id: 'cover', label: 'Cover' },
+                      { id: 'fit', label: 'Fit' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setBgFitMode(m.id)}
+                      className={`rounded-lg py-1.5 text-[10px] font-semibold transition ${
+                        bgFitMode === m.id
+                          ? 'bg-pink-400 text-slate-950'
+                          : 'bg-white/10 text-white/80 hover:bg-white/20'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="block space-y-1 text-[10px] text-white/80">
+                  <div className="flex justify-between">
+                    <span>Posisi Fokus Vertikal</span>
+                    <span>{bgPosY}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={bgPosY}
+                    onChange={(e) => setBgPosY(Number(e.target.value))}
+                    className="w-full accent-pink-400"
+                  />
+                </label>
+
+                <label className="block space-y-1 text-[10px] text-white/80">
+                  <div className="flex justify-between">
+                    <span>Gelapkan Latar</span>
+                    <span>{bgDim}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={15}
+                    max={80}
+                    value={bgDim}
+                    onChange={(e) => setBgDim(Number(e.target.value))}
+                    className="w-full accent-pink-400"
+                  />
+                </label>
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Diagram Melingkar (Radial Orbital Menu) */}
-      <div className="relative h-[340px] w-[340px] sm:h-[420px] sm:w-[420px]">
-        {/* Cincin orbit luar & dalam */}
-        <div
-          className={`pointer-events-none absolute inset-[26px] rounded-full border border-dashed sm:inset-[34px] ${
-            isDarkBg ? 'border-white/25' : 'border-rose-900/15'
-          }`}
-        />
-        <div
-          className={`pointer-events-none absolute inset-[88px] rounded-full border sm:inset-[110px] ${
-            isDarkBg ? 'border-white/15' : 'border-rose-900/10'
-          }`}
-        />
-
-        {/* Lingkaran Inti di Tengah (Glassmorphism) */}
-        <div className="absolute left-1/2 top-1/2 z-10 flex h-28 w-28 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border border-white/70 bg-white/75 p-3 text-center shadow-lg backdrop-blur-md sm:h-36 sm:w-36">
-          <Sparkles className="mb-1 h-4 w-4 text-rose-500" />
-          <span className="text-[11px] font-bold leading-tight text-zinc-900 sm:text-xs">
-            {hovered ? hovered.label : 'TRISUMA'}
-          </span>
-          <span className="mt-0.5 line-clamp-2 text-[9px] leading-tight text-zinc-600 sm:text-[10px]">
-            {hovered ? hovered.sublabel : 'Pilih fitur editing'}
-          </span>
-        </div>
-
-        {/* 6 Node Fitur Mengorbit (Glassmorphism) */}
-        {RADIAL_NODES.map((node) => {
-          const Icon = node.icon;
-          const rad = (node.angleDeg * Math.PI) / 180;
-          const rPct = 37;
-          const leftPct = 50 + rPct * Math.cos(rad);
-          const topPct = 50 + rPct * Math.sin(rad);
-
-          return (
+      {/* KONDISI 1: SUB-HUB DI DALAM MAGIC STUDIO */}
+      {showMagicHub ? (
+        <div className="relative z-20 flex w-full max-w-2xl flex-col items-center gap-6">
+          <div className="flex w-full items-center justify-between">
             <button
-              key={node.id}
               type="button"
-              onClick={() => handleNodeClick(node)}
-              onMouseEnter={() => setHovered(node)}
-              onMouseLeave={() => setHovered(null)}
-              onFocus={() => setHovered(node)}
-              onBlur={() => setHovered(null)}
-              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-              className={`group absolute z-20 flex w-[84px] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border border-white/75 bg-white/80 px-2 py-2.5 text-center shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 hover:bg-white/95 sm:w-[100px] sm:py-3 ${node.ring}`}
+              onClick={() => setShowMagicHub(false)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-white/20"
             >
-              <span className="grid h-8 w-8 place-items-center rounded-xl border border-zinc-200/70 bg-white/90 shadow-sm transition group-hover:scale-105 sm:h-9 sm:w-9">
-                <Icon className={`h-4 w-4 ${node.color}`} />
-              </span>
-              <span className="text-[10px] font-semibold leading-tight text-zinc-900 sm:text-[11px]">
-                {node.label}
-              </span>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Kembali ke Hub
             </button>
-          );
-        })}
-      </div>
+            <span className="rounded-full border border-pink-400/40 bg-pink-500/20 px-3 py-1 text-xs font-semibold text-pink-100 backdrop-blur-md">
+              Magic Studio
+            </span>
+          </div>
 
-      {/* Saran Cepat — Estetik & Melengkapi */}
-      <div className="mt-4 flex max-w-2xl flex-wrap items-center justify-center gap-2">
-        <span
-          className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-            isDarkBg ? 'text-white/80' : 'text-zinc-700'
-          }`}
-        >
-          <Search className="h-3 w-3" /> Saran cepat:
-        </span>
-        {SUGGESTION_CHIPS.map((chip) => (
+          <div className="grid w-full grid-cols-1 gap-3.5 sm:grid-cols-2">
+            {MAGIC_SUB_ROOMS.map((room) => {
+              const Icon = room.icon;
+              return (
+                <button
+                  key={room.mode}
+                  type="button"
+                  onClick={() => onSelectMode(room.mode)}
+                  className="group flex items-center gap-4 rounded-3xl border border-white/20 bg-black/50 p-5 text-left backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-white/50 hover:bg-black/65"
+                >
+                  <span
+                    className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg transition group-hover:scale-105 ${room.color}`}
+                  >
+                    <Icon className="h-7 w-7" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-white">{room.label}</div>
+                    <div className="mt-0.5 text-xs text-white/75">{room.desc}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        /* KONDISI 2: SHARINGAN ORBITAL HUB */
+        <div className="sharingan-stage relative z-20 flex h-[340px] w-[340px] items-center justify-center sm:h-[420px] sm:w-[420px]">
+          {/* Cincin Luar Sharingan */}
+          <div className="pointer-events-none absolute inset-4 rounded-full border-2 border-red-500/40 bg-gradient-to-br from-red-950/35 via-black/30 to-black/55 shadow-[0_0_90px_rgba(220,38,38,0.28)] backdrop-blur-[2px]" />
+          <div className="pointer-events-none absolute inset-[68px] rounded-full border border-red-400/35" />
+
+          {/* Orbital Berputar (3 Tomoe: Cinematic, Kolase, Edit Video) */}
+          <div className="sharingan-orbit absolute inset-0">
+            {SHARINGAN_ORBIT_MENUS.map((item) => {
+              const Icon = item.icon;
+              const rad = (item.angleDeg * Math.PI) / 180;
+              const xPercent = Math.cos(rad) * 39;
+              const yPercent = Math.sin(rad) * 39;
+
+              return (
+                <button
+                  key={item.mode}
+                  type="button"
+                  onClick={() => onSelectMode(item.mode)}
+                  style={{
+                    left: `calc(50% + ${xPercent}%)`,
+                    top: `calc(50% + ${yPercent}%)`,
+                  }}
+                  className="sharingan-item-upright group absolute z-20 flex flex-col items-center gap-1.5 focus:outline-none"
+                >
+                  <div
+                    className={`flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br text-white shadow-2xl ring-2 ring-white/30 transition duration-200 group-hover:scale-110 group-hover:ring-white sm:h-[72px] sm:w-[72px] ${item.color}`}
+                  >
+                    <Icon className="h-7 w-7" />
+                  </div>
+                  <span className="whitespace-nowrap rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Pupil Tengah: Magic Studio */}
           <button
-            key={chip.label}
             type="button"
-            onClick={() => onSelectPresetPrompt(chip.prompt, chip.ratio, 'momen')}
-            className="rounded-full border border-white/70 bg-white/75 px-3 py-1 text-[11px] font-medium text-zinc-800 shadow-sm backdrop-blur-md transition hover:border-rose-300 hover:bg-white/95"
+            onClick={() => setShowMagicHub(true)}
+            className="group relative z-30 flex h-28 w-28 flex-col items-center justify-center rounded-full border-2 border-red-400/60 bg-black/75 text-center shadow-[0_0_55px_rgba(239,68,68,0.5)] backdrop-blur-xl transition duration-300 hover:scale-105 hover:bg-black/85 active:scale-95 sm:h-32 sm:w-32"
           >
-            {chip.label}
+            <Sparkles className="h-7 w-7 text-red-300 transition group-hover:rotate-12" />
+            <span className="mt-1 text-xs font-bold tracking-wide text-white sm:text-sm">
+              Magic Studio
+            </span>
+            <span className="text-[10px] text-white/65">4 Room Foto</span>
           </button>
-        ))}
-      </div>
-    </section>
+        </div>
+      )}
+    </div>
   );
 }

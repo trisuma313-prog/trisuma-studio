@@ -1,18 +1,31 @@
 'use client';
-import StudioDiscoveryHub from '@/components/StudioDiscoveryHub';
-import StudioRoomWorkspace from '@/components/StudioRoomWorkspace';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import StudioDiscoveryHub, {
+  type DiscoveryTemplate,
+  type StudioRouteMode,
+} from '@/components/StudioDiscoveryHub';
+import StudioRoomWorkspace, {
+  type RoomTemplateItem,
+} from '@/components/StudioRoomWorkspace';
 import ProOfflineEditor from '@/components/ProOfflineEditor';
 import VideoAdGenerator from '@/components/VideoAdGenerator';
 import VideoSuperpowersPanel from '@/components/VideoSuperpowersPanel';
 import PhotoStudio from '@/components/PhotoStudio';
-import WorkspacePillDock, { WorkspaceMode } from '@/components/WorkspacePillDock';
+import CollageStudio from '@/components/CollageStudio';
 import { TrisumaLogo } from '@/components/TrisumaLogo';
 import { applyOfflinePhotoSkills } from '@/lib/offline-photo-engine';
 import { resolveStackedSkills } from '@/lib/skill-registry';
 import { supabase } from '@/lib/supabase';
-import { getQuotaStatus, consumeOnlineQuota, DAILY_ONLINE_LIMIT } from '@/lib/studio-quota';
+import {
+  getQuotaStatus,
+  consumeOnlineQuota,
+  DAILY_ONLINE_LIMIT,
+  getCustomGeminiKey,
+  setCustomGeminiKey,
+  clearCustomGeminiKey,
+  hasCustomGeminiKey,
+} from '@/lib/studio-quota';
 import {
   Loader2,
   AlertCircle,
@@ -28,6 +41,8 @@ import {
   Film,
   Mic,
   Sliders,
+  LayoutTemplate,
+  KeyRound,
 } from 'lucide-react';
 
 // ---------- Tipe ----------
@@ -89,12 +104,31 @@ const VIDEO_TABS: { id: VideoTab; label: string }[] = [
   { id: 'generator', label: 'Prompt Studio' },
 ];
 
+const ROOM_LABEL: Record<StudioRouteMode, string> = {
+  'photo-remix': 'Remix Foto',
+  'video-remix': 'Remix Video',
+  'video-maker': 'Video Maker',
+  'video-editor': 'Edit Video (Timeline Pro)',
+  collage: 'Kolase',
+  clip: 'Momen 1-Klik',
+  magic: 'Magic Studio',
+  art: 'Gaya Art',
+  moods: 'Moods',
+  cinematic: 'Cinematic',
+  animation: 'Animation',
+};
+
+// SESUDAH (dipisah tegas sesuai fungsinya):
+const PRO_TIMELINE_MODES: StudioRouteMode[] = ['video-editor'];
+const STUDIO_VIDEO_MODES: StudioRouteMode[] = ['video-remix', 'video-maker', 'cinematic'];
+const MAGIC_SUB_MODES: StudioRouteMode[] = ['magic', 'photo-remix', 'art', 'clip'];
+
 export default function TrisumaStudioSuite() {
   const [theme, setTheme] = useState<Theme>('dark');
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('photo');
   const [showHub, setShowHub] = useState(true);
-  const [activeRoom, setActiveRoom] = useState<string>('remix-foto');
-  const [openProEditor, setOpenProEditor] = useState<boolean>(false);
+  const [magicHubOpen, setMagicHubOpen] = useState(false);
+  const [activeRoom, setActiveRoom] = useState<StudioRouteMode>('photo-remix');
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
 
   // Studio Foto
   const [prompt, setPrompt] = useState('');
@@ -111,8 +145,11 @@ export default function TrisumaStudioSuite() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
   const [quotaRemaining, setQuotaRemaining] = useState(DAILY_ONLINE_LIMIT);
+  const [usingCustomKey, setUsingCustomKey] = useState(false);
+const [showKeyModal, setShowKeyModal] = useState(false);
+const [keyInput, setKeyInput] = useState('');
 
-  // Riwayat
+  // Riwayat (hanya ditampilkan di dalam room editing, TIDAK di Beranda)
   const [historyList, setHistoryList] = useState<HistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -131,12 +168,19 @@ export default function TrisumaStudioSuite() {
   const scenes = scriptOutput?.video_scenes ?? [];
   const activeScene = scenes[activeSceneIndex] ?? scenes[0] ?? null;
 
+  const isProTimelineRoom = !showHub && PRO_TIMELINE_MODES.includes(activeRoom);
+  const isStudioVideoRoom = !showHub && STUDIO_VIDEO_MODES.includes(activeRoom);
+  const isPhotoRoom = !showHub && !isProTimelineRoom && !isStudioVideoRoom;
+
   // ---------- Efek awal ----------
   useEffect(() => {
     const current = document.documentElement.dataset.theme;
     if (current === 'light' || current === 'dark') setTheme(current);
     void fetchHistory();
-    setQuotaRemaining(getQuotaStatus().remaining);
+    const qStatus = getQuotaStatus();
+setQuotaRemaining(qStatus.remaining);
+setUsingCustomKey(qStatus.usingCustomKey);
+setKeyInput(getCustomGeminiKey());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -165,6 +209,42 @@ export default function TrisumaStudioSuite() {
     } catch {
       // storage dibatasi
     }
+  };
+
+ // Klik logo / Menu Utama -> langsung ke Sharingan Orbital Hub
+  const goHome = () => {
+    setMagicHubOpen(false);
+    setShowHub(true);
+    setShowTemplatesModal(false);
+    setErrorMsg(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Klik tombol Kembali di dalam room -> jika salah satu 4 room Magic Studio, balik ke Sub-Menu 4 Tombol!
+  const goBackFromRoom = () => {
+    setMagicHubOpen(MAGIC_SUB_MODES.includes(activeRoom));
+    setShowHub(true);
+    setShowTemplatesModal(false);
+    setErrorMsg(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const enterRoom = (mode: StudioRouteMode, tplPrompt?: string) => {
+    if (tplPrompt !== undefined) setPrompt(tplPrompt);
+    else if (mode !== activeRoom) setPrompt('');
+    if (mode !== activeRoom) {
+      setFinalAssets([]);
+      setVideoSourceImageUrl(null);
+      setScriptOutput(null);
+      setVisualNote(null);
+      setActiveSceneIndex(0);
+    }
+    setMagicHubOpen(MAGIC_SUB_MODES.includes(mode));
+    setActiveRoom(mode);
+    setShowTemplatesModal(false);
+    setShowHub(false);
+    setErrorMsg(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const copyText = async (key: string, text: string) => {
@@ -274,7 +354,11 @@ export default function TrisumaStudioSuite() {
     try {
       const q = consumeOnlineQuota();
       setQuotaRemaining(q.remaining);
-      if (!q.allowed) throw new Error('Kuota AI online hari ini sudah habis (3/3). Menggunakan mode offline & Prompt Studio tanpa batas.');
+      if (!q.allowed) {
+        throw new Error(
+          'Kuota AI online hari ini sudah habis (3/3). Menggunakan mode offline & Prompt Studio tanpa batas.'
+        );
+      }
       let uploadedReferenceUrl: string | null = null;
 
       if (referenceFile) {
@@ -315,7 +399,15 @@ export default function TrisumaStudioSuite() {
           prompt: activePrompt,
           reference_media_url: uploadedReferenceUrl,
           aspect_ratio: aspectRatio,
+          body: JSON.stringify({
+          project_id: projectData.id,
+          prompt: activePrompt,
+          reference_media_url: uploadedReferenceUrl,
+          aspect_ratio: aspectRatio,
+          custom_gemini_key: getCustomGeminiKey() || undefined,
         }),
+        }),
+        
       });
       const apiResult = await res.json();
       if (!res.ok) throw new Error(apiResult.message || 'Gagal memproses visual.');
@@ -460,119 +552,341 @@ export default function TrisumaStudioSuite() {
   );
 
   return (
-    <div className="studio-ambient min-h-screen bg-bg pb-28 text-ink">
+    <div className="studio-ambient min-h-screen bg-bg text-ink">
       {/* HEADER EKSKLUSIF MAHKOTA TRISULA */}
       <header className="sticky top-0 z-30 border-b border-amber-500/15 bg-bg/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <TrisumaLogo size={36} />
+          <button type="button" onClick={goHome} className="text-left focus:outline-none">
+            <TrisumaLogo size={36} />
+          </button>
           <div className="flex items-center gap-2">
             <span className="hidden rounded-full border border-amber-600/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold tracking-wider text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-500 sm:inline-flex">
-              DIRECTOR EDITION</span>
-            <span className={`hidden rounded-full border px-2.5 py-1 text-[10px] font-bold tracking-wider sm:inline-flex ${isLight ? "border-emerald-700/40 bg-emerald-500/15 text-emerald-900" : "border-emerald-400/40 bg-emerald-400/15 text-emerald-300"}`}>Kuota AI: {quotaRemaining}/{DAILY_ONLINE_LIMIT}</span>
+              DIRECTOR EDITION
+            </span>
             <button
               type="button"
-              onClick={toggleTheme}
-              aria-label={isLight ? 'Beralih ke tema gelap' : 'Beralih ke tema terang'}
-              className="rounded-xl border border-line bg-surface p-2 text-muted transition hover:border-amber-400/40 hover:text-amber-500"
+              onClick={() => setShowKeyModal((v) => !v)}
+              className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold tracking-wider transition hover:opacity-80 sm:inline-flex ${
+                usingCustomKey
+                  ? 'border-amber-400/50 bg-amber-400/15 text-amber-500'
+                  : isLight
+                  ? 'border-emerald-700/40 bg-emerald-500/15 text-emerald-900'
+                  : 'border-emerald-400/40 bg-emerald-400/15 text-emerald-300'
+              }`}
             >
-              {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              <KeyRound className="h-3 w-3" />
+              {usingCustomKey ? 'BYOK Unlimited' : `Kuota AI: ${quotaRemaining}/${DAILY_ONLINE_LIMIT}`}
             </button>
           </div>
         </div>
       </header>
-
-      {/* ===== Studio Foto (Google Photos + VivaVideo + KineMaster) ===== */}
-      {activeWorkspace === 'photo' && (
-        <main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
-                          {showHub ? (
-          <StudioDiscoveryHub
-            onSelectMode={(m) => {
-              setActiveWorkspace(m);
-              setShowHub(false);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onSelectPresetPrompt={(p, r, roomId) => {
-              if (roomId) setActiveRoom(roomId);
-              setPrompt(p);
-              if (r) setAspectRatio(r);
-              setActiveWorkspace('photo');
-              setShowHub(false);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
-        ) : null}
-
-          {!showHub && activeWorkspace === 'photo' && !openProEditor && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOpenProEditor(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                  Buka Editor Pro &amp; Semua Skill
-                </button>
+      {showKeyModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-3 rounded-3xl border border-line bg-surface p-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-ink">
+                <KeyRound className="h-4 w-4 text-amber-500" />
+                <span>Pakai Gemini API Key Sendiri (BYOK)</span>
               </div>
-              <StudioRoomWorkspace
-                roomId={activeRoom}
-                onBack={() => {
-                  setShowHub(true);
-                  setActiveWorkspace('photo');
-                  setOpenProEditor(false);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                onRunInMainEditor={(p, r) => {
-                  setPrompt(p);
-                  if (r) setAspectRatio(r);
-                  setOpenProEditor(true);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              />
+              <button type="button" onClick={() => setShowKeyModal(false)} className="text-muted hover:text-ink">
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          )}
-
-          {!showHub && activeWorkspace === 'photo' && openProEditor && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOpenProEditor(false)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
-                >
-                  &larr; Kembali ke Ruang
-                </button>
+            <p className="text-xs leading-relaxed text-muted">
+              Key disimpan aman hanya di browser perangkatmu sendiri (localStorage). Saat aktif, kamu bebas memakai AI online tanpa batas kuota harian {DAILY_ONLINE_LIMIT}/3.
+            </p>
+            <input
+              type="password"
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+              placeholder="Tempel AIzaSy..."
+              className="w-full rounded-xl border border-line bg-raised px-3 py-2 text-xs text-ink focus:border-amber-400 focus:outline-none"
+            />
+            <div className="flex items-center justify-end gap-2 pt-1">
+              {hasCustomGeminiKey() && (
                 <button
                   type="button"
                   onClick={() => {
-                    setShowHub(true);
-                    setOpenProEditor(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    clearCustomGeminiKey();
+                    setKeyInput('');
+                    const q = getQuotaStatus();
+                    setUsingCustomKey(false);
+                    setQuotaRemaining(q.remaining);
+                    setShowKeyModal(false);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 py-1.5 text-xs font-medium text-muted transition hover:text-ink"
+                  className="rounded-xl border border-danger/40 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/10"
                 >
-                  Beranda
+                  Hapus Key
                 </button>
-              </div>
-              <PhotoStudio
-                roomId={activeRoom}
-                previewUrl={referencePreview}
-                resultUrl={videoSourceImageUrl ?? null}
-                prompt={prompt}
-                aspectRatio={aspectRatio}
-                isExecuting={isExecuting}
-                matchedNames={resolved.matchedSkills.map((s) => s.name)}
-                droppedNames={resolved.droppedSkills.map((s) => s.name)}
-                onPromptChange={setPrompt}
-                onAspectRatioChange={setAspectRatio}
-                onFile={handleFile}
-                onExecute={() => void handleExecutePhotoStudio()}
-                onReset={handleReset}
-              />
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomGeminiKey(keyInput);
+                  const q = getQuotaStatus();
+                  setUsingCustomKey(q.usingCustomKey);
+                  setQuotaRemaining(q.remaining);
+                  setShowKeyModal(false);
+                }}
+                className="rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+              >
+                Simpan Key
+              </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== 1. BERANDA: MINIMALIS, EKSKLUSIF, NOL BOCORAN FITUR ===== */}
+      {showHub && (
+        <StudioDiscoveryHub
+          onSelectMode={(m: StudioRouteMode, tpl?: DiscoveryTemplate) => {
+            enterRoom(m, tpl?.prompt);
+          }}
+          onQuickPrompt={(p: string, m: StudioRouteMode) => {
+            enterRoom(m, p);
+          }}
+          onOpenMediaPicker={(m: StudioRouteMode) => {
+            enterRoom(m);
+          }}
+          showMagicHub={magicHubOpen}
+          onMagicHubChange={setMagicHubOpen}
+        />
+      )}
+
+      {/* ===== 2. ROOM VIDEO TIMELINE PRO (Edit Video / Momen 1-Klik / Cinematic) ===== */}
+      {isProTimelineRoom && (
+        <main className="mx-auto max-w-6xl space-y-3 p-4 sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={goBackFromRoom}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
+            >
+              &larr; Kembali ke Beranda
+            </button>
+            <span className="rounded-full bg-sky-500/15 px-3 py-1 text-xs font-semibold text-sky-600 dark:text-sky-400">
+              {ROOM_LABEL[activeRoom]}
+            </span>
+          </div>
+
+          <ProOfflineEditor
+            onCancel={goHome}
+            onSave={() => {
+              setStatusLog(`Proyek ${ROOM_LABEL[activeRoom]} selesai disimpan.`);
+              goHome();
+            }}
+          />
+        </main>
+      )}
+
+      {/* ===== 3. ROOM STUDIO VIDEO (Remix Video / Video Maker) ===== */}
+      {isStudioVideoRoom && (
+        <main className="mx-auto max-w-4xl space-y-4 p-4 pb-20 sm:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div className="mb-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={goBackFromRoom}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
+                >
+                  &larr; Kembali ke Beranda
+                </button>
+                <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-600">
+                  {ROOM_LABEL[activeRoom]}
+                </span>
+              </div>
+              <h2 className="text-xl font-extrabold tracking-tight text-amber-800 dark:text-amber-500">
+                Studio Video
+              </h2>
+              <p className="text-sm text-muted">
+                Jadikan hasil foto menjadi video, atau rapikan video gerakan nyata.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <a
+                href="https://hailuoai.video/"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
+              >
+                Hailuo <ExternalLink className="h-3 w-3" />
+              </a>
+              <a
+                href="https://klingai.com/"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
+              >
+                Kling <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          </div>
+
+          <div className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 whitespace-nowrap">
+            {VIDEO_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setVideoTab(t.id)}
+                className={`flex-1 rounded-lg px-2 py-2 text-xs transition sm:text-sm ${
+                  videoTab === t.id
+                    ? 'border border-amber-600/30 bg-amber-500/15 font-bold text-amber-900 dark:border-amber-400/30 dark:bg-raised dark:text-amber-500'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {errorBox}
+
+          {videoTab === 'opsiA' && (
+            <section className="studio-card-pro space-y-4 rounded-2xl border border-line bg-surface/90 p-5 backdrop-blur">
+              <h3 className="text-sm font-medium">Render dari hasil Studio Foto</h3>
+              {videoSourceImageUrl ? (
+                <img
+                  src={videoSourceImageUrl}
+                  alt="Sumber video"
+                  className="max-h-64 w-full rounded-xl bg-black object-contain"
+                />
+              ) : (
+                <div className="rounded-xl border border-dashed border-line p-8 text-center text-xs text-muted">
+                  Proses foto di Studio Foto lebih dulu untuk menjadikannya sumber video.
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={isRenderingVideo || !videoSourceImageUrl}
+                onClick={() => void handleRenderVideoOptionA()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-2.5 text-sm font-bold text-slate-950 shadow-md transition hover:from-amber-400 hover:to-amber-500 disabled:border disabled:border-line disabled:bg-none disabled:bg-raised disabled:text-muted disabled:shadow-none"
+              >
+                {isRenderingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />}
+                Render video MP4
+              </button>
+            </section>
           )}
 
+          {videoTab === 'opsiB' && (
+            <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+              <h3 className="text-sm font-medium">Finishing video gerakan nyata</h3>
+              <p className="text-xs text-muted">
+                Unggah video dari Hailuo atau Kling untuk diberi judul dan teks otomatis.
+              </p>
+              <input
+                type="file"
+                accept="video/mp4,video/*"
+                onChange={(e) => setImportedVideoFile(e.target.files?.[0] || null)}
+                className="block w-full cursor-pointer text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-raised file:px-3 file:py-1.5 file:text-xs file:text-ink"
+              />
+              <button
+                type="button"
+                disabled={isRenderingVideo || !importedVideoFile}
+                onClick={() => void handleRenderVideoOptionB()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-2.5 text-sm font-bold text-slate-950 shadow-md transition hover:from-amber-400 hover:to-amber-500 disabled:border disabled:border-line disabled:bg-none disabled:bg-raised disabled:text-muted disabled:shadow-none"
+              >
+                {isRenderingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />}
+                Render finishing MP4
+              </button>
+            </section>
+          )}
 
+          {videoTab === 'tokoh' && (
+            <VideoSuperpowersPanel
+              isLight={isLight}
+              subBoxBg="bg-surface border border-line"
+              baseTopic={scriptOutput?.title || prompt.slice(0, 60)}
+              sourceImageUrl={videoSourceImageUrl}
+              isRenderingVideo={isRenderingVideo}
+              onRenderRecipeVideo={handleRenderRecipeVideo}
+            />
+          )}
+
+          {videoTab === 'generator' && <VideoAdGenerator />}
+
+          <p className="text-xs text-muted">{statusLog}</p>
+
+          {renderedVideoUrl && (
+            <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Video siap diunduh</span>
+                <a
+                  href={renderedVideoUrl}
+                  download={`trisuma_video_${Date.now()}.mp4`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
+                >
+                  <Download className="h-3.5 w-3.5" /> Unduh MP4
+                </a>
+              </div>
+              <video src={renderedVideoUrl} controls autoPlay loop className="mx-auto max-h-96 w-full rounded-xl bg-black" />
+            </section>
+          )}
+        </main>
+      )}
+
+      {/* ===== 4. ROOM FOTO (Remix Foto / Magic / Gaya Art / Kolase / Moods) ===== */}
+      {isPhotoRoom && (
+        <main className="mx-auto max-w-6xl space-y-4 p-4 pb-20 sm:p-6">
+          {/* Bar Navigasi Tipis */}
+          <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={goBackFromRoom}
+                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
+              >
+                &larr; {MAGIC_SUB_MODES.includes(activeRoom) ? 'Kembali ke Magic Studio' : 'Kembali ke Beranda'}
+              </button>
+              {MAGIC_SUB_MODES.includes(activeRoom) && (
+                <button
+                  type="button"
+                  onClick={goHome}
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/80 px-3 py-1.5 text-xs font-medium text-muted shadow-sm transition hover:border-accent hover:text-ink"
+                >
+                  Menu Utama
+                </button>
+              )}
+            </div>
+
+          {showTemplatesModal && (
+            <StudioRoomWorkspace
+              mode={activeRoom}
+              onBack={() => setShowTemplatesModal(false)}
+              onSelectTemplate={(tpl: RoomTemplateItem) => {
+                setPrompt(tpl.prompt);
+                setShowTemplatesModal(false);
+              }}
+              onOpenBlankEditor={() => setShowTemplatesModal(false)}
+            />
+          )}
+
+          {activeRoom === 'collage' ? (
+            <CollageStudio />
+          ) : (
+            <PhotoStudio
+              key={activeRoom}
+              roomId={activeRoom}
+              previewUrl={referencePreview}
+              resultUrl={videoSourceImageUrl ?? null}
+              prompt={prompt}
+              aspectRatio={aspectRatio}
+              isExecuting={isExecuting}
+              matchedNames={resolved.matchedSkills.map((s) => s.name)}
+              droppedNames={resolved.droppedSkills.map((s) => s.name)}
+              onPromptChange={setPrompt}
+              onAspectRatioChange={setAspectRatio}
+              onFile={handleFile}
+              onExecute={() => void handleExecutePhotoStudio()}
+              onReset={handleReset}
+              onClearResult={() => {
+                setFinalAssets([]);
+                setVideoSourceImageUrl(null);
+                setScriptOutput(null);
+                setVisualNote(null);
+              }}
+            />
+          )}
           {errorBox}
 
           <div className="flex items-center gap-2 text-xs text-muted">
@@ -603,7 +917,7 @@ export default function TrisumaStudioSuite() {
                   </a>
                   <button
                     type="button"
-                    onClick={() => setActiveWorkspace('video')}
+                    onClick={() => enterRoom('video-remix')}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:opacity-90"
                   >
                     <Clapperboard className="h-3.5 w-3.5" /> Jadikan Video
@@ -615,7 +929,6 @@ export default function TrisumaStudioSuite() {
                 <p className="rounded-xl bg-raised px-3 py-2 text-xs text-muted">{visualNote}</p>
               )}
 
-              {/* VIVAVIDEO-STYLE: NARASI VO + PROMPT + CAPTION */}
               {scriptOutput && (
                 <div className="grid gap-3 md:grid-cols-2">
                   {scriptOutput.narration_vo && (
@@ -673,7 +986,6 @@ export default function TrisumaStudioSuite() {
                 </div>
               )}
 
-              {/* GOOGLE PHOTOS-STYLE: REKOMENDASI COLOR GRADING */}
               {scriptOutput?.photo_grading && (
                 <div className="rounded-2xl border border-line bg-raised/60 p-3.5">
                   <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink">
@@ -703,7 +1015,6 @@ export default function TrisumaStudioSuite() {
                 </div>
               )}
 
-              {/* KINEMASTER-STYLE: MULTI-SCENE TIMELINE DOCK */}
               {scenes.length > 0 && (
                 <div className="space-y-3 rounded-2xl border border-amber-500/20 bg-raised/70 p-3.5">
                   <div className="flex items-center justify-between">
@@ -731,7 +1042,6 @@ export default function TrisumaStudioSuite() {
                     </button>
                   </div>
 
-                  {/* Deretan Kartu Scene Horizontal */}
                   <div className="flex gap-2 overflow-x-auto pb-1">
                     {scenes.map((sc, idx) => (
                       <button
@@ -755,7 +1065,6 @@ export default function TrisumaStudioSuite() {
                     ))}
                   </div>
 
-                  {/* Detail Scene Aktif */}
                   {activeScene && (
                     <div className="space-y-2 rounded-xl border border-line bg-surface p-3 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -787,29 +1096,41 @@ export default function TrisumaStudioSuite() {
             </section>
           )}
 
-          {/* GOOGLE PHOTOS-STYLE: GALERI RIWAYAT */}
+          {/* GALERI RIWAYAT — Hanya ada di dalam Room Foto, tidak bocor ke Beranda */}
           <section className="studio-card-pro rounded-2xl border border-line bg-surface/90 p-4 backdrop-blur sm:p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">Galeri Riwayat ({historyList.length})</h2>              <div className="flex items-center gap-2">{historyList.length > 0 && (<button type="button" onClick={clearAllHistory} className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-medium text-danger transition hover:bg-danger/20">Hapus Semua</button>)}
-              <button
-                type="button"
-                onClick={() => setShowHistory((v) => !v)}
-                className="rounded-lg border border-line bg-raised px-3 py-1 text-xs font-medium text-ink transition hover:border-amber-400/50 hover:text-amber-500"
-              >
-                {showHistory ? 'Sembunyikan' : 'Tampilkan'}
-              </button></div>
+              <h2 className="text-sm font-semibold">Galeri Riwayat ({historyList.length})</h2>
+              <div className="flex items-center gap-2">
+                {historyList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearAllHistory}
+                    className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-medium text-danger transition hover:bg-danger/20"
+                  >
+                    Hapus Semua
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowHistory((v) => !v)}
+                  className="rounded-lg border border-line bg-raised px-3 py-1 text-xs font-medium text-ink transition hover:border-amber-400/50 hover:text-amber-500"
+                >
+                  {showHistory ? 'Sembunyikan' : 'Tampilkan'}
+                </button>
+              </div>
             </div>
             {showHistory && (
               <div className="mt-3 space-y-3">
                 {loadingHistory && <p className="text-xs text-muted">Memuat riwayat...</p>}
                 {!loadingHistory && historyList.length === 0 && (
-                  <p className="text-xs text-muted">Belum ada riwayat. Karya yang kamu proses akan muncul di sini.</p>
+                  <p className="text-xs text-muted">
+                    Belum ada riwayat. Karya yang kamu proses akan muncul di sini.
+                  </p>
                 )}
                 <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
                   {historyList.map((item) => (
                     <div key={String(item.id)} className="flex items-center gap-3 rounded-xl bg-raised p-2.5">
                       {item.reference_media_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={item.reference_media_url}
                           alt=""
@@ -850,154 +1171,6 @@ export default function TrisumaStudioSuite() {
           </section>
         </main>
       )}
-
-      {/* ===== Studio Video ===== */}
-      {(activeWorkspace as string) === 'video' && (
-        <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-          <div className="mb-4 flex items-center">
-            <button
-              type="button"
-              onClick={() => {
-                setShowHub(true);
-                setActiveWorkspace('photo');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-accent"
-            >
-              &larr; Kembali ke Beranda
-            </button>
-          </div>
-
-                        
-<h2 className="text-xl font-extrabold tracking-tight text-amber-800 dark:text-amber-500">
-                Studio Video
-              </h2>
-              <p className="text-sm text-muted">Jadikan hasil foto menjadi video, atau rapikan video gerakan nyata.</p>
-            </div>
-            <div className="flex gap-2">
-              <a
-                href="https://hailuoai.video/"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
-              >
-                Hailuo <ExternalLink className="h-3 w-3" />
-              </a>
-              <a
-                href="https://klingai.com/"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
-              >
-                Kling <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-          </div>
-
-          <div className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 whitespace-nowrap">
-            {VIDEO_TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setVideoTab(t.id)}
-                className={`flex-1 rounded-lg px-2 py-2 text-xs transition sm:text-sm ${
-                  videoTab === t.id ? 'border border-amber-600/30 bg-amber-500/15 font-bold text-amber-900 dark:border-amber-400/30 dark:bg-raised dark:text-amber-500' : 'text-muted hover:text-ink'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {errorBox}
-
-          {videoTab === 'opsiA' && (
-            <section className="studio-card-pro space-y-4 rounded-2xl border border-line bg-surface/90 p-5 backdrop-blur">
-              <h3 className="text-sm font-medium">Render dari hasil Studio Foto</h3>
-              {videoSourceImageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={videoSourceImageUrl}
-                  alt="Sumber video"
-                  className="max-h-64 w-full rounded-xl bg-black object-contain"
-                />
-              ) : (
-                <div className="rounded-xl border border-dashed border-line p-8 text-center text-xs text-muted">
-                  Proses foto di Studio Foto lebih dulu untuk menjadikannya sumber video.
-                </div>
-              )}
-              <button
-                type="button"
-                disabled={isRenderingVideo || !videoSourceImageUrl}
-                onClick={() => void handleRenderVideoOptionA()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-2.5 text-sm font-bold text-slate-950 shadow-md transition hover:from-amber-400 hover:to-amber-500 disabled:bg-none disabled:bg-raised disabled:text-muted disabled:border disabled:border-line disabled:shadow-none"
-              >
-                {isRenderingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />}
-                Render video MP4
-              </button>
-            </section>
-          )}
-
-          {videoTab === 'opsiB' && (
-            <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
-              <h3 className="text-sm font-medium">Finishing video gerakan nyata</h3>
-              <p className="text-xs text-muted">
-                Unggah video dari Hailuo atau Kling untuk diberi judul dan teks otomatis.
-              </p>
-              <input
-                type="file"
-                accept="video/mp4,video/*"
-                onChange={(e) => setImportedVideoFile(e.target.files?.[0] || null)}
-                className="block w-full cursor-pointer text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-raised file:px-3 file:py-1.5 file:text-xs file:text-ink"
-              />
-              <button
-                type="button"
-                disabled={isRenderingVideo || !importedVideoFile}
-                onClick={() => void handleRenderVideoOptionB()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-2.5 text-sm font-bold text-slate-950 shadow-md transition hover:from-amber-400 hover:to-amber-500 disabled:bg-none disabled:bg-raised disabled:text-muted disabled:border disabled:border-line disabled:shadow-none"
-              >
-                {isRenderingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />}
-                Render finishing MP4
-              </button>
-            </section>
-          )}
-
-          {videoTab === 'tokoh' && (
-            <VideoSuperpowersPanel
-              isLight={isLight}
-              subBoxBg="bg-surface border border-line"
-              baseTopic={scriptOutput?.title || prompt.slice(0, 60)}
-              sourceImageUrl={videoSourceImageUrl}
-              isRenderingVideo={isRenderingVideo}
-              onRenderRecipeVideo={handleRenderRecipeVideo}
-            />
-          )}
-
-          {videoTab === 'generator' && <VideoAdGenerator />}
-
-          <p className="text-xs text-muted">{statusLog}</p>
-
-          {renderedVideoUrl && (
-            <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Video siap diunduh</span>
-                <a
-                  href={renderedVideoUrl}
-                  download={`trisuma_video_${Date.now()}.mp4`}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
-                >
-                  <Download className="h-3.5 w-3.5" /> Unduh MP4
-                </a>
-              </div>
-              <video src={renderedVideoUrl} controls autoPlay loop className="mx-auto max-h-96 w-full rounded-xl bg-black" />
-            </section>
-          )}
-        </main>
-      )}
-
-      {/* Dock bawah dihilangkan karena navigasi sudah lengkap di atas */}
     </div>
   );
 }

@@ -18,7 +18,6 @@ import { applyOfflinePhotoSkills } from '@/lib/offline-photo-engine';
 import { resolveStackedSkills } from '@/lib/skill-registry';
 import { supabase } from '@/lib/supabase';
 import {
-  getQuotaStatus,
   consumeOnlineQuota,
   DAILY_ONLINE_LIMIT,
   getCustomGeminiKey,

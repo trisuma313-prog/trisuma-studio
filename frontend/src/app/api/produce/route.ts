@@ -2,10 +2,14 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { resolveStackedSkills } from '@/lib/skill-registry';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+function getSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) {
+    throw new Error('Supabase env (NEXT_PUBLIC_SUPABASE_URL / key) belum dikonfigurasi.');
+  }
+  return createClient(url, key);
+}
 
 async function updateAgent(
   projectId: string,
@@ -25,7 +29,7 @@ async function updateAgent(
   };
   if (payload !== null) row.output_payload = payload;
 
-  const { data: existing } = await supabase
+  const { data: existing } = await getSupabase()
     .from('agent_tasks')
     .select('id')
     .eq('project_id', projectId)
@@ -33,9 +37,9 @@ async function updateAgent(
     .maybeSingle();
 
   if (existing?.id) {
-    await supabase.from('agent_tasks').update(row).eq('id', existing.id);
+    await getSupabase().from('agent_tasks').update(row).eq('id', existing.id);
   } else {
-    await supabase.from('agent_tasks').insert(row);
+    await getSupabase().from('agent_tasks').insert(row);
   }
 }
 
@@ -72,7 +76,7 @@ export async function POST(req: Request) {
 
     const { matchedSkills, cleanSubjectPrompt, combinedModifier, assignedAgents } =
       resolveStackedSkills(prompt || '');
-    await supabase.from('projects').update({ status: 'processing' }).eq('id', project_id);
+    await getSupabase().from('projects').update({ status: 'processing' }).eq('id', project_id);
 
     // Unduh foto referensi sekali saja agar dipakai oleh AGENT_01 (Vision) & AGENT_02 (Image Edit)
     let refBase64: string | null = null;
@@ -232,12 +236,12 @@ Aturan penting:
               const outMime = outPart.inlineData.mimeType || 'image/png';
               const outBuf = Buffer.from(outPart.inlineData.data, 'base64');
               const fileName = `studio_${Date.now()}.png`;
-              const { error: upErr } = await supabase.storage
+              const { error: upErr } = await getSupabase().storage
                 .from('trisuma-media')
                 .upload(fileName, outBuf, { contentType: outMime });
 
               if (!upErr) {
-                const { data: pub } = supabase.storage.from('trisuma-media').getPublicUrl(fileName);
+                const { data: pub } = getSupabase().storage.from('trisuma-media').getPublicUrl(fileName);
                 finalImageUrl = pub.publicUrl;
               } else {
                 finalImageUrl = `data:${outMime};base64,${outPart.inlineData.data}`;
@@ -295,7 +299,7 @@ Aturan penting:
       narration_vo: scriptData.narration_vo ?? '',
     });
 
-    await supabase.from('projects').update({ status: 'completed' }).eq('id', project_id);
+    await getSupabase().from('projects').update({ status: 'completed' }).eq('id', project_id);
 
     return NextResponse.json({
       status: 'completed',
@@ -307,7 +311,7 @@ Aturan penting:
     });
   } catch (err: unknown) {
     if (currentProjectId) {
-      await supabase.from('projects').update({ status: 'failed' }).eq('id', currentProjectId);
+      await getSupabase().from('projects').update({ status: 'failed' }).eq('id', currentProjectId);
     }
     const message = err instanceof Error ? err.message : 'Gagal memproses';
     return NextResponse.json({ status: 'error', message }, { status: 500 });

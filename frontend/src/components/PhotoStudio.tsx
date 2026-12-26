@@ -1,5 +1,7 @@
 'use client';
 
+import ProPhotoWorkbenchModal from '@/components/ProPhotoWorkbenchModal';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Upload,
@@ -860,6 +862,7 @@ export default function PhotoStudio({
   const [viewMode, setViewMode] = useState<CanvasViewMode>('compare');
   const [dismissedResultUrl, setDismissedResultUrl] = useState<string | null>(null);
   const [localOfflineUrl, setLocalOfflineUrl] = useState<string | null>(null);
+  const [showProWorkbench, setShowProWorkbench] = useState(false);
   const [localBusy, setLocalBusy] = useState(false);
 
   const [zoom, setZoom] = useState<number>(1);
@@ -2250,6 +2253,32 @@ export default function PhotoStudio({
         </div>
       </div>
 
+            {exportTargetUrl && !showProWorkbench && !showCrop && (
+        <button
+          type="button"
+          onClick={() => setShowProWorkbench(true)}
+          className="fixed bottom-20 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-zinc-950/90 px-4 py-2.5 text-sm font-semibold text-amber-300 shadow-[0_12px_35px_rgba(0,0,0,0.55)] backdrop-blur-xl transition hover:scale-[1.03] hover:border-amber-300 hover:bg-amber-400 hover:text-zinc-950 active:scale-95 md:bottom-6 md:right-6"
+          title="Buka Studio Pro: HSL 8-Warna, Clarity/Bokeh, Auto-Enhance, Layer Teks & Logo"
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+          <span>Pro Lab</span>
+          <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-200">
+            HSL
+          </span>
+        </button>
+      )}
+      {showProWorkbench && exportTargetUrl && (
+        <ProPhotoWorkbenchModal
+          imageUrl={exportTargetUrl}
+          onClose={() => setShowProWorkbench(false)}
+          onApply={(dataUrl) => {
+            setLocalOfflineUrl(dataUrl);
+            setEditTarget('result');
+            setViewMode('compare');
+            setShowProWorkbench(false);
+          }}
+        />
+      )}
       {showCrop && exportTargetUrl && (
         <div className="fixed inset-0 z-[60] flex">
           <ImageEditor

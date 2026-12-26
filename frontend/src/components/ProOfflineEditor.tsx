@@ -365,6 +365,9 @@ export default function ProOfflineEditor({
   const [fxLayers, setFxLayers] = useState<VideoFxLayer[]>([]);
   const [selectedTransition, setSelectedTransition] = useState<ExtendedTransition>('crossfade');
   const [resolutionPreset, setResolutionPreset] = useState<ExportResolutionPreset>('720p');
+  const fxLayersRef = useRef<VideoFxLayer[]>(fxLayers);
+  useEffect(() => { fxLayersRef.current = fxLayers; }, [fxLayers]);
+  void getScaledDimensions;
   const musicVolumeRef = useRef(75);
   const musicMutedRef = useRef(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -956,6 +959,7 @@ export default function ProOfflineEditor({
       ctx.fillText(st.watermarkText.trim(), wx + wmFs * 0.75, wy + bh / 2);
     }
 
+    applyVideoFxStack(ctx, canvas.width, canvas.height, timeSec, fxLayersRef.current);
     ctx.restore();
   }, []);
 
@@ -2468,6 +2472,20 @@ export default function ProOfflineEditor({
           );
         })}
       </nav>
+      <div className="border-t border-white/10 bg-black/80 px-3 py-3">
+        <VideoFxAudioPanel
+          totalDurationSec={Math.max(1, Number(totalDuration) || 10)}
+          audioTracks={localAudioTracks}
+          onAudioTracksChange={setLocalAudioTracks}
+          fxLayers={fxLayers}
+          onFxLayersChange={setFxLayers}
+          selectedTransition={selectedTransition}
+          onTransitionChange={setSelectedTransition}
+          resolutionPreset={resolutionPreset}
+          onResolutionChange={setResolutionPreset}
+          srtCuesForExport={[] as SrtCue[]}
+        />
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-﻿node_modules/
+node_modules/
 .next/
 .env
 .env.local
@@ -6,3 +6,8 @@ renders/
 frontend/public/videos/*.mp4
 
 .skills/code-to-video-cpp/library/
+
+# Skrip utilitas lokal & setting editor frontend
+frontend/dump-project.mjs
+frontend/install-redesign.mjs
+frontend/.vscode/settings.json

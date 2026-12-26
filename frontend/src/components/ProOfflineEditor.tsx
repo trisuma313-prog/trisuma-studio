@@ -45,6 +45,8 @@ import {
   startProceduralSoundtrack,
   type ActiveAudioEngine,
 } from '@/lib/offline-audio-synth';
+import VideoFxAudioPanel from './VideoFxAudioPanel';
+import { applyVideoFxStack, getScaledDimensions, type ExtendedTransition, type ExportResolutionPreset, type LocalAudioTrack, type VideoFxLayer, type SrtCue } from '@/lib/video-fx-audio-engine';
 
 export type VideoEditorTab =
   | 'templates'
@@ -359,6 +361,10 @@ export default function ProOfflineEditor({
   const vidCacheRef = useRef<MediaVidMap>({});
   const grainTileRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<ActiveAudioEngine | null>(null);
+  const [localAudioTracks, setLocalAudioTracks] = useState<LocalAudioTrack[]>([]);
+  const [fxLayers, setFxLayers] = useState<VideoFxLayer[]>([]);
+  const [selectedTransition, setSelectedTransition] = useState<ExtendedTransition>('crossfade');
+  const [resolutionPreset, setResolutionPreset] = useState<ExportResolutionPreset>('720p');
   const musicVolumeRef = useRef(75);
   const musicMutedRef = useRef(false);
   const recorderRef = useRef<MediaRecorder | null>(null);

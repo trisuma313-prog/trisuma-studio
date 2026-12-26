@@ -171,7 +171,6 @@ const [keyInput, setKeyInput] = useState('');
     const current = document.documentElement.dataset.theme;
     if (current === 'light' || current === 'dark') setTheme(current);
     void fetchHistory();
-    const qStatus = getQuotaStatus();
 setKeyInput(getCustomGeminiKey());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -577,7 +576,6 @@ setKeyInput(getCustomGeminiKey());
                   onClick={() => {
                     clearCustomGeminiKey();
                     setKeyInput('');
-                    const q = getQuotaStatus();
                     setShowKeyModal(false);
                   }}
                   className="rounded-xl border border-danger/40 px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/10"
@@ -589,7 +587,6 @@ setKeyInput(getCustomGeminiKey());
                 type="button"
                 onClick={() => {
                   setCustomGeminiKey(keyInput);
-                  const q = getQuotaStatus();
                   setShowKeyModal(false);
                 }}
                 className="rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"

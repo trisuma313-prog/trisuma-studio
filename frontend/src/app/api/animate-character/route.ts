@@ -47,11 +47,12 @@ async function ensurePublicImageUrl(imageUrl: string): Promise<string> {
 async function generateWithHFZeroGPU(
   imageBuffer: Buffer,
   motionPrompt: string,
-  logs: string[]
+  logs: string[],
+  customToken?: string
 ): Promise<Buffer | null> {
-  const hfToken = process.env.HF_TOKEN?.trim();
+  const hfToken = (customToken || process.env.HF_TOKEN || '').trim();
   if (!hfToken) {
-    logs.push('HF_TOKEN kosong.');
+    logs.push('HF_TOKEN kosong (env maupun header x-hf-token).');
     return null;
   }
 
@@ -180,8 +181,8 @@ async function generateWithHFZeroGPU(
 }
 
 // JALUR 2: Replicate (hanya jalan jika token berawalan r8_ dan bukan placeholder)
-async function generateWithReplicate(publicImageUrl: string, motionPrompt: string, logs: string[]): Promise<Buffer | null> {
-  const token = process.env.REPLICATE_API_TOKEN?.trim();
+async function generateWithReplicate(publicImageUrl: string, motionPrompt: string, logs: string[], customToken?: string): Promise<Buffer | null> {
+  const token = (customToken || process.env.REPLICATE_API_TOKEN || '').trim();
   if (!token || !token.startsWith('r8_') || token.includes('placeholder') || token.includes('your_')) return null;
   if (!publicImageUrl.startsWith('http')) return null;
   try {
@@ -204,8 +205,8 @@ async function generateWithReplicate(publicImageUrl: string, motionPrompt: strin
 }
 
 // JALUR 3: Fal.ai Kling v1.6 Image-to-Video
-async function generateWithFalKling(publicImageUrl: string, motionPrompt: string, logs: string[]): Promise<Buffer | null> {
-  const falKey = process.env.FAL_KEY?.trim();
+async function generateWithFalKling(publicImageUrl: string, motionPrompt: string, logs: string[], customKey?: string): Promise<Buffer | null> {
+  const falKey = (customKey || process.env.FAL_KEY || '').trim();
   if (!falKey || falKey.includes('your_')) return null;
   if (!publicImageUrl.startsWith('http')) return null;
   try {
@@ -334,6 +335,17 @@ async function generateVoiceoverWav(text: string, outWavPath: string): Promise<b
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    const pickKey = (headerVal: string | null, ...bodyVals: unknown[]): string | undefined => {
+      if (headerVal && headerVal.trim()) return headerVal.trim();
+      for (const v of bodyVals) {
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+      return undefined;
+    };
+    const customGeminiKey = pickKey(req.headers.get('x-gemini-api-key'), body?.geminiApiKey, body?.apiKey);
+    const customHfToken = pickKey(req.headers.get('x-hf-token'), body?.hfToken);
+    const customReplicateToken = pickKey(req.headers.get('x-replicate-token'), body?.replicateToken);
+    const customFalKey = pickKey(req.headers.get('x-fal-key'), body?.falKey);
     const {
       mode = 'render',
       imageUrl,
@@ -350,32 +362,57 @@ export async function POST(req: Request) {
     const imgBuf = await urlToBuffer(imageUrl);
 
     if (mode === 'script_only') {
-      const apiKey = process.env.GEMINI_API_KEY;
+      const apiKey = (customGeminiKey || process.env.GEMINI_API_KEY || '').trim();
       let script = `Momen penuh kehangatan dalam ${topic || 'bingkai abadi ini'}.`;
+      const scriptDiagnostics: string[] = [];
+      let modelUsed = 'fallback-template';
       if (apiKey) {
-        try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{
-                  role: 'user',
-                  parts: [
-                    { text: 'Buat 1 kalimat narasi singkat bahasa Indonesia yang hangat dan menyentuh untuk video dari foto ini. Kembalikan teksnya saja tanpa tanda kutip.' },
-                    { inlineData: { mimeType: 'image/png', data: imgBuf.toString('base64') } },
-                  ],
-                }],
-              }),
+        const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview'];
+        for (const model of models) {
+          try {
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: AbortSignal.timeout(15000),
+                body: JSON.stringify({
+                  contents: [{
+                    role: 'user',
+                    parts: [
+                      { text: 'Buat 1 kalimat narasi singkat bahasa Indonesia yang hangat dan menyentuh untuk video dari foto ini. Kembalikan teksnya saja tanpa tanda kutip.' },
+                      { inlineData: { mimeType: 'image/png', data: imgBuf.toString('base64') } },
+                    ],
+                  }],
+                }),
+              }
+            );
+            if (!res.ok) {
+              scriptDiagnostics.push(`${model}: HTTP ${res.status}`);
+              continue;
             }
-          );
-          const d = await res.json();
-          const txt = d?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (txt) script = txt.trim();
-        } catch {}
+            const d: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } = await res.json();
+            const txt = d?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (txt && txt.trim()) {
+              script = txt.trim();
+              modelUsed = model;
+              break;
+            }
+            scriptDiagnostics.push(`${model}: respons kosong`);
+          } catch (e: unknown) {
+            scriptDiagnostics.push(`${model}: ${e instanceof Error ? e.message : 'network error'}`);
+          }
+        }
+      } else {
+        scriptDiagnostics.push('GEMINI_API_KEY kosong (env maupun header x-gemini-api-key).');
       }
-      return NextResponse.json({ status: 'ok', script });
+      return NextResponse.json({
+        status: 'ok',
+        script,
+        modelUsed,
+        byokUsed: Boolean(customGeminiKey),
+        diagnostics: scriptDiagnostics,
+      });
     }
 
     const projectRoot = path.resolve(process.cwd(), '..');
@@ -393,18 +430,18 @@ export async function POST(req: Request) {
     let usedEngine = '';
 
     // 1. Fal.ai Kling v1.6
-    generatedVideoBuf = await generateWithFalKling(publicImgUrl, i2vPrompt, diagnosticLogs);
+    generatedVideoBuf = await generateWithFalKling(publicImgUrl, i2vPrompt, diagnosticLogs, customFalKey);
     if (generatedVideoBuf) usedEngine = 'Kling v1.6 True Image-to-Video';
 
     // 2. Replicate Wan 2.1 I2V
     if (!generatedVideoBuf) {
-      generatedVideoBuf = await generateWithReplicate(publicImgUrl, i2vPrompt, diagnosticLogs);
+      generatedVideoBuf = await generateWithReplicate(publicImgUrl, i2vPrompt, diagnosticLogs, customReplicateToken);
       if (generatedVideoBuf) usedEngine = 'Replicate Wan 2.1 True Image-to-Video';
     }
 
     // 3. Hugging Face ZeroGPU Dynamic Schema Runner
     if (!generatedVideoBuf) {
-      generatedVideoBuf = await generateWithHFZeroGPU(imgBuf, i2vPrompt, diagnosticLogs);
+      generatedVideoBuf = await generateWithHFZeroGPU(imgBuf, i2vPrompt, diagnosticLogs, customHfToken);
       if (generatedVideoBuf) usedEngine = 'HuggingFace ZeroGPU True Image-to-Video';
     }
 
@@ -444,8 +481,14 @@ export async function POST(req: Request) {
       status: 'completed',
       engine: usedEngine + (hasAudio ? ' + Voiceover Audio' : ''),
       videoUrl: `/videos/${outFileName}`,
+      diagnostics: diagnosticLogs,
+      byokUsed: {
+        fal: Boolean(customFalKey),
+        replicate: Boolean(customReplicateToken),
+        hf: Boolean(customHfToken),
+      },
     });
-  } catch (err: any) {
-    return NextResponse.json({ status: 'error', message: err.message || 'Gagal memproses video.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ status: 'error', message: err instanceof Error ? err.message : 'Gagal memproses video.' }, { status: 500 });
   }
 }
